@@ -488,6 +488,12 @@ static Word guard_busy_actor;
 static uint8_t guard_busy_age;
 static Word guard_release_started_actor;
 static Word guard_release_static_actor;
+/* 2.0.219: preserve a short re-guard window after a whiffed precise guard
+ * hands off to native guard walk/action6.  A fresh ZR press in that window
+ * must restart JUST instead of being swallowed by guard_busy_actor. */
+static Word whiff_reguard_actor;
+static float whiff_reguard_ttl;
+static const float WHIFF_REGUARD_GRACE_FRAMES = 30.f;
 static Word power_guard_drain_actor;
 static float power_guard_drain_cap;
 /* After a guard dash or shield tackle, return to the native guard loop
@@ -647,6 +653,8 @@ static Word lance_quest_input(Word actor)
         just_combo_hop_tail = false;
         guard_release_started_actor = 0;
         guard_release_static_actor = 0;
+        whiff_reguard_actor = 0;
+        whiff_reguard_ttl = 0.f;
         zr_sheath_age = 0;
         zr_sheath_actionable_prev = false;
         zr_drawn_actionable_prev = false;
@@ -3602,6 +3610,23 @@ static void update_ground(Word actor)
             !(held & (HUNTER_X | HUNTER_A)) && frame >= (float)whiff_open) {
             forge_log(1, "[rise-lance] whiff precise guard re-press -> JUST: frame=%.1f open=%.1f",
                 frame, (float)whiff_open);
+            whiff_reguard_actor = 0;
+            whiff_reguard_ttl = 0.f;
+            begin_guard(actor, 0);
+            return;
+        }
+        /* 2.0.219: the old whiff window opened at F48, but the ZR-held handoff
+         * to guard walk already happens at F41 (and native action 6 treats a
+         * later ZR press as guard busy).  Accept an intentional fresh ZR tap
+         * from the handoff frame onward; continuous ZR with no new edge still
+         * takes the normal guard-walk handoff below. */
+        if (book_precise_guard[active_book] && (held & guard) &&
+            (pressed & guard) && !(held & (HUNTER_X | HUNTER_A)) &&
+            frame >= (float)GUARD_HOLD_FRAME && frame < (float)whiff_open) {
+            forge_log(1, "[rise-lance] whiff guard handoff re-press -> JUST: frame=%.1f",
+                frame);
+            whiff_reguard_actor = 0;
+            whiff_reguard_ttl = 0.f;
             begin_guard(actor, 0);
             return;
         }
@@ -3632,12 +3657,16 @@ static void update_ground(Word actor)
          * (GUARD_HOLD_FRAME=41).  The 30-frame JUST follow window remains for
          * attacks/evades only; no-stick handoff is also at 41. */
         if ((held & guard) && stick(actor) && frame >= (float)GUARD_HOLD_FRAME) {
+            whiff_reguard_actor = actor;
+            whiff_reguard_ttl = WHIFF_REGUARD_GRACE_FRAMES;
             forge_log(1, "[rise-lance] whiff precise guard -> guard walk early: frame=%.1f", frame);
             finish_move(actor, 32, 1);
             FIELD(Word, actor, ACTION_FLAGS) |= GUARD_FLAG;
             return;
         }
         if ((held & guard) && frame >= GUARD_HOLD_FRAME) {
+            whiff_reguard_actor = actor;
+            whiff_reguard_ttl = WHIFF_REGUARD_GRACE_FRAMES;
             finish_move(actor, 32, 1);
             // The native guard handler takes over on its next update.
             if (FIELD(uint16_t, actor, ACTION_GROUP) == 32 && FIELD(uint16_t, actor, ACTION_NO) == 1)
@@ -5845,6 +5874,29 @@ static Word lance_guard(Word actor, Word b, Word c, Word d)
             guard_queue_input = WAIT;
         }
         bool guard_zr_held = (held & guard_button()) != 0;
+        if (whiff_reguard_ttl > 0.f) {
+            whiff_reguard_ttl -= FIELD(float, actor, 28);
+            if (whiff_reguard_ttl <= 0.f) {
+                whiff_reguard_ttl = 0.f;
+                whiff_reguard_actor = 0;
+            }
+        }
+        /* 2.0.219: a fresh ZR tap just after a whiffed precise guard must be a
+         * new precise guard even if the engine already entered guard action 6
+         * (guard busy/walk transition).  This window is only created by the
+         * whiff JUST handoff above, so ordinary blockstun keeps its 12-frame
+         * guard_busy protection. */
+        if (book_precise_guard[active_book] && guard_zr_held &&
+            (pressed & guard_button()) && !(held & (HUNTER_X | HUNTER_A)) &&
+            whiff_reguard_actor == actor && whiff_reguard_ttl > 0.f) {
+            whiff_reguard_actor = 0;
+            whiff_reguard_ttl = 0.f;
+            guard_busy_actor = 0;
+            guard_busy_age = 0;
+            forge_log(1, "[rise-lance] whiff guard re-press during guard -> JUST: action=%u motion=0x%x",
+                action, (unsigned)FIELD(uint16_t, actor, MOTION));
+            return begin_guard(actor, 0);
+        }
         /* 2.0.194: while the sheathed ZR draw-guard is still raising
          * (native state 32 action 7 etc.), force GUARD_FLAG on so an ordinary
          * guard book has defensive effect from the start of the animation,

@@ -274,7 +274,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 218), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 219), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -832,6 +832,15 @@ def main() -> int:
     assert "chord_single_face_hide = true;" not in ground
     assert "whiff precise guard re-press -> JUST: frame=%.1f open=%.1f" in ground
     assert "guard re-press -> whiff precise guard: action=%u motion=0x%x" in ground
+    assert "whiff guard handoff re-press -> JUST: frame=%.1f" in ground
+    assert "whiff guard re-press during guard -> JUST: action=%u motion=0x%x" in ground
+    assert "static Word whiff_reguard_actor;" in ground
+    assert "static float whiff_reguard_ttl;" in ground
+    assert "static const float WHIFF_REGUARD_GRACE_FRAMES = 30.f;" in ground
+    assert "whiff_reguard_ttl -= FIELD(float, actor, 28);" in ground
+    assert "whiff_reguard_actor == actor && whiff_reguard_ttl > 0.f)" in ground
+    assert "whiff_reguard_actor = actor;" in ground
+    assert "frame >= (float)GUARD_HOLD_FRAME && frame < (float)whiff_open" in ground
     assert "successful precise guard -> JUST_HIT: frame=%.1f" in ground
     assert "unsigned whiff_open = whiff_end - whiff_end / JUST_WHIFF_REGUARD_DIVISOR;" in ground
     assert "static unsigned native_motion_total(Word actor)" in ground
@@ -1125,7 +1134,7 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.218 loaded" in style
+    assert "riseLance Unbound build 2.0.219 loaded" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style

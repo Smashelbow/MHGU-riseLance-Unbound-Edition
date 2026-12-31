@@ -7,7 +7,40 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.218（2.0.217 全部内容 + 后垫步下台阶/下坡自然下落时先向后小位移离缘）。
+2.0.219（2.0.218 全部内容 + 空精防结束阶段再次点按 ZR 可靠回到精防）。
+
+本版为 2.0.219（空精防后再次点按 ZR 仍出精防，不落入举盾移动）：
+- 用户反馈：附 `Downloadslog(143).txt` 最后部分——「空精防快结束时，再次点按zr打算
+  再出精防，结果触发的是巨盾可移动的状态」；随后更正为「举盾可移动，打错字了」。
+- log143 证据（build 2.0.217）：
+  * 15 次 `whiff precise guard -> guard walk early`（F41~48），只有 2 次
+    `guard re-press -> whiff precise guard`、1 次 `whiff precise guard re-press -> JUST`
+    (F51)；每次交回后都出现 `state=32 action=6` 与 `guard busy start`，随后才
+    `guard release start now`。
+  * 原 `guard re-press` 只在 action<=2 且 guard_busy_actor==0 时接受；空精防 F41
+    已交回 guard walk，native 进入 action6 后被当作 guard busy，新的 ZR 按下被
+    拦截，于是停在举盾可移动状态。
+①空精防后的重防窗口（ground.inc）：
+  * JUST 交回 guard walk 时记录 `whiff_reguard_actor` 和
+    `whiff_reguard_ttl=WHIFF_REGUARD_GRACE_FRAMES(30帧)`；在 guard 状态用
+    `FIELD(actor,28)` 扣减，60/120fps 下按真实时间一致。
+  * JUST 内新增 `whiff guard handoff re-press -> JUST`：在 F41 起、原
+    whiff_open(F48) 之前，若出现新的 ZR 按下边沿且没有 X/A，直接重新
+    `begin_guard`，不再先交回 guard walk。
+  * guard 处理顶部新增 `whiff guard re-press during guard -> JUST`：whiff
+    窗口内、当前书开启精准防御、ZR 按住且 `pressed & guard`、无 X/A 时，先于
+    guard_busy 判定重启 JUST，并清 `guard_busy_actor/age`。这样 action6/
+    guard-busy（举盾移动过渡）期间的新 ZR 点按也能出精防。
+  * 没有 whiff 窗口时，普通格挡硬直原有的 12 帧 guard busy 保护和 action<=2
+    重防条件全部保留；不会让所有格挡硬直都可被 ZR 取消。
+  * 原 F48 之后的 `whiff precise guard re-press -> JUST` 保留；本次补的是
+    F41~48 交接缺口和交回后 action6/guard busy 窗口。
+②2.0.218 全部内容保留（后垫步自然下落离缘位移24/动态最多40；以及 2.0.217 的
+  盾冲终结刺15°、切书/切书跳步狩技、两处动画抽搐、落地盾撞F32、后垫步下坡）。
+- 2.0.219 测试/哈希：ABI(2,0,219)、启动 `riseLance Unbound build 2.0.219 loaded`；
+  build/test/reloc PASS（relative=73 absolute=0 global=0 jump=15，88处写入）。
+  NRO 552,960 字节，SHA-256
+  `2b801c1b6e1f5ad1013a462c18bc35d8e041be9fa548e3d11aca381b183ef209`；ARC未改。
 
 本版为 2.0.218（后垫步自然下落前先离开台阶边缘）：
 - 用户反馈：「后垫步下台阶会精确在台阶边缘开始进入落下，有时候踩在台阶上。
@@ -4335,6 +4368,20 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
      - 待用户实机确认：人车终结刺主段第28帧即可预输入（`charge finish queued`），
        第44帧 `charge finish follow` 取消后摇；盾牌冲锋 A 突刺后续第36帧
        接收、第66帧取消，推杆移动取消第86帧；应比旧版稍跟手。
+   · 2.0.219 空精防再点ZR可靠回精防：
+      log143最后部分：用户空精防快结束时再次点ZR想再出精防，结果进入举盾可移动
+      （随后更正“举盾可移动，打错字”）。log显示15次whiff precise guard -> guard
+      walk early(F41~48)，每次交回后 state32 action6/guard busy start，只有2次
+      guard re-press成功、1次whiff re-press(F51)。原guard re-press只允许action<=2
+      且guard_busy_actor==0，因此交接后点ZR被busy拦截。2.0.219在whiff交回时记
+      whiff_reguard_actor/ttl=30帧（FIELD(actor,28)扣减）；JUST内F41~whiff_open(48)
+      的新ZR边沿走whiff guard handoff re-press -> JUST；guard处理顶部在TTL内、
+      精准防御书、ZR按住且pressed、无X/A时先于guard_busy重启JUST并清busy，日志
+      whiff guard re-press during guard -> JUST。没有whiff窗口的普通格挡硬直
+      12帧busy保护和原action<=2重防保留；F48后原whiff重防保留。测试新增窗口/
+      ttl/日志/清busy断言；ABI(2,0,219)、启动 riseLance Unbound build 2.0.219
+      loaded；build/test/reloc PASS；NRO 552,960 /
+      2b801c1b6e1f5ad1013a462c18bc35d8e041be9fa548e3d11aca381b183ef209；ARC未改。
    · 2.0.218 后垫步自然下落前离缘小位移：
       用户反馈「后垫步下台阶会精确在台阶边缘开始进入落下，有时候踩在台阶上」，
       建议加一点向后偏移。2.0.217 下坡前探/原生 probe_step_floor 会在中心刚到
@@ -8729,9 +8776,9 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 NRO：
   大小 552960 字节
-  module id: MHGU.Lance.P13.zrguard218
-  onLoad: Forge 2.0.218，插件名「riseLance: Unbound Edition」
-  SHA-256: 8bc3055ccc7b06b1985e936ce8d60d987fc03e635ede9c50b3079f1a641ca7be
+  module id: MHGU.Lance.P13.zrguard219
+  onLoad: Forge 2.0.219，插件名「riseLance: Unbound Edition」
+  SHA-256: 2b801c1b6e1f5ad1013a462c18bc35d8e041be9fa548e3d11aca381b183ef209
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节

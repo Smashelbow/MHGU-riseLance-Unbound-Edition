@@ -8,7 +8,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 - 游戏：MHGU / XX 1.4.0
 - 环境：MHGU Recomp（Forge 2.0.0 ABI）；主要在 Android Recomp 实机验证，PC Recomp 未实测
 - 插件显示名 / 安装目录：`riseLance: Unbound Edition` / `riseLance_unbound_edition`（NRO：`rise_lance_preview.nro`）
-- 当前版本：**2.0.218**（2.0.217 全部内容 + 后垫步自然下落前的离缘小位移）
+- 当前版本：**2.0.219**（2.0.218 全部内容 + 空精防后再点 ZR 可靠回到精防）
 - 仓库：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition>
 - 最新 Release：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition/releases/latest>
 - 完整改动记录：[说明.txt](说明.txt)
@@ -55,6 +55,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
   防御冲刺的既有窗口不变。空中的 X/A 仍不会被自动带成第二段地面刺。
 - **垫步接防御冲刺**：早段保持连携态相对方向；只有垫步动画视觉收尾段才改为自由态，按左摇杆方向走 DASH_F。先 ZR 进入精防、再按 X 的情况也使用同一个视觉尾段分界；早段不会误变自由。
 - **任意动作接精防**：通过统一的 guard 入口进入精准防御，左摇杆可选择精防朝向；区分空精防与成功精防的重按窗口，不破坏原来的连携朝向。
+- **空精防后再点 ZR**：空精防交回举盾移动/guard busy 过渡的短窗口内，新的 ZR 点按会重新进入精防，不再被 guard busy 拦截；普通格挡硬直的 12 帧保护不变。
 - **盾牌冲锋接终结刺**：按 A 出终结刺时的入口转向限角从 ±30° 收紧到 **±15°**，与盾击入口一致；盾牌冲锋途中的持续转向速度不变。
 - **切书 / 切书跳步后狩技**：交换动画期间按下的 ZL+X / ZL+A 会先缓冲，不再被交换动作的忙状态吞掉；在拔刀交换 F76、收刀交换 F70、切书跳步 F66 的取消节点自动释放。
 - **切书跳步结束抽搐修复**：侧向跳步末帧已在动画中完成 ±90° 转身，自然结束时不再让旧交换片段与 idle 交叉淡化把转身叠加一次；拔刀侧跳同帧切 idle，前后跳保持原过渡。
@@ -114,7 +115,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 启动日志应看到：
 
 ```text
-[rise-lance] riseLance Unbound build 2.0.218 loaded: base=0x00200000
+[rise-lance] riseLance Unbound build 2.0.219 loaded: base=0x00200000
 ```
 
 常用功能日志：
