@@ -7,7 +7,37 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.226（2.0.225 全部内容 + 冲刺步耐力与垫步相同160并锁耐、力量防御耗耐×3、空中人车命中标记修复；为复现悬崖切书跳步问题日志已重新打开）。
+2.0.227（2.0.226 全部内容 + 冲天突刺/流转突刺期间防风压防震；仍为日志开启测试版）。
+
+本版为 2.0.227（冲天/流转：防风压防震）：
+- 用户要求：「冲天和流转改成防风压防震」。
+- 实现范围：
+  * 冲天突刺整段：SKY_START / SKY_UP / SKY_DOWN / SKY_LAND。
+  * 流转突刺整段：SPIRAL / SPIRAL_SECOND / SPIRAL_FINISH，以及流转中段
+    方向选择/拉拽的 PULL_LEFT / PULL_RIGHT / PULL_BACK / PULL_LATE /
+    PULL_LATE_BACK。
+  * 只在 local actor 的上述狩技动作期间生效；普通突进、普攻、其它狩技不生效。
+- 拒绝的受控动作（group 0x40）：
+  * 风压：0x02,0x03（风压控制，handler 0x4ba6ac；早期实测0x02/0x03）与
+    0x10,0x11,0x12（吹退/后续，handler 0x4bc638/0x4bc80c；实测0x10/0x11）；
+  * 震：0x13,0x14（handler 0x4bde24 的 variant 2/3，帧代码使用 motion
+    0x409 等，并在0x4be3ac调用技能7抗性判断helper 0x4f42d0；静态归属为
+    震倒反应族）。
+  * 以上命中时 `lance_action` 在进入原版前直接 return 0 拒绝该受控动作，并记录
+    `art wind/tremor immunity: move=%u blocked group=0x%x action=0x%x`。
+  * 狩技期间若出现其它 group0x40 受控动作（例如普通击飞/受击/咆哮等），记录
+    `art other group0x40 reaction allowed: move=%u action=0x%x` 并照常放行，
+    避免误把击飞、咆哮、眩晕等也挡掉，也方便后续日志发现遗漏的风压/震动作号。
+- 没有改伤害/无敌/霸体/受击/击飞/咆哮/眩晕逻辑；只拦截风压与震反应的动作入口。
+- 日志：继续使用 `build_lance.py --logs`（LANCE_VERBOSE_LOGS=1）构建，NRO
+  557,056字节；启动会看到 `[rise-lance] riseLance Unbound build 2.0.227 loaded`。
+  2.0.226全部内容（冲刺步160锁耐、力量防御×3、空中人车marker修复、日志恢复）保留。
+- 说明：震的0x13/0x14为依据handler与技能7 helper的静态归属；若实机仍被震倒/吹动，
+  请回传该段日志，重点看 `art other group0x40 reaction allowed` 的实际 action 或
+  没有出现该行的画面，我会按动作号补全。
+- 测试/哈希：ABI(2,0,227)、build/test/reloc PASS（jump=15，88写入）；
+  NRO 557,056字节，SHA-256
+  `54d065e3de4df6b6a90997af0f50017794e571f7629dca53a709fd203b5de775`；ARC未改。
 
 本版为 2.0.226（冲刺步耐力 + 力量防御×3 + 空中人车命中修复 + 日志恢复）：
 - 用户反馈：
@@ -4613,6 +4643,19 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
       stick±45°/137/138选择。测试新增常量/旧条件不存在/新条件断言；ABI(2,0,222)、
       启动 riseLance Unbound build 2.0.222 loaded；build/test/reloc PASS；NRO 552,960
       / 17108a48c44269969e91eba4face638f1d8b634e65e88d2795bcd8a2bf48c2ec；ARC未改。
+   · 2.0.227 冲天/流转防风压防震：
+      用户要求「冲天和流转改成防风压防震」。新增is_windproof_tremorproof_art覆盖
+      SKY_START..SKY_LAND、SPIRAL/SPIRAL_SECOND/SPIRAL_FINISH和
+      PULL_LEFT..PULL_LATE_BACK；is_wind_or_tremor_reaction仅匹配group0x40的
+      0x02/0x03、0x10/0x11/0x12（风压，前组0x4ba6ac，后组0x4bc638/0x4bc80c，
+      旧日志实测0x02/0x10/0x11）与0x13/0x14（handler0x4bde24 variant2/3，
+      motion0x409，0x4be3ac调用技能7 helper0x4f42d0；静态归属震倒反应）。
+      lance_action在进入原版前return0拒绝并记录art wind/tremor immunity；
+      狩技期间其它group0x40只记录art other group0x40 reaction allowed并放行，
+      不改受击/击飞/咆哮/眩晕/无敌。仍是--logs版，启动2.0.227日志已确认；
+      ABI(2,0,227)，build/test/reloc PASS（jump15，88写入），NRO 557,056
+      / 54d065e3de4df6b6a90997af0f50017794e571f7629dca53a709fd203b5de775；
+      ARC未改。2.0.226全部保留。
    · 2.0.226 冲刺步耐力同垫步 + 力量防御×3 + 空中人车命中标记修复 + 日志恢复：
       用户要求冲刺步(guard dash)耐力与垫步一样、力量防御耗耐×3、修「突进跳起
       仍无攻击判定」、并把日志打开以便复现悬崖切书跳步不跳崖。①dash由旧的
@@ -9111,9 +9154,9 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 NRO：
   大小 552960 字节
-  module id: MHGU.Lance.P13.zrguard226
-  onLoad: Forge 2.0.226，插件名「riseLance: Unbound Edition」
-  SHA-256: ffc26a79e2e7fd68a8b882001bfe5c22529fc518ea0cc0cb965ae8e32cadde14
+  module id: MHGU.Lance.P13.zrguard227
+  onLoad: Forge 2.0.227，插件名「riseLance: Unbound Edition」
+  SHA-256: 54d065e3de4df6b6a90997af0f50017794e571f7629dca53a709fd203b5de775
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节

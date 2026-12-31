@@ -4666,11 +4666,57 @@ static bool charge_finish(Word actor)
 
 static bool charge_step(Word actor);
 
+/* 2.0.227: Skyward Thrust and Spiral Thrust are wind-pressure and tremor
+ * proof for their whole custom move, including Spiral's directional pulls
+ * and Skyward's landing recovery.  Only the full arts get this, not ordinary
+ * lance attacks. */
+static bool is_windproof_tremorproof_art(enum Move move)
+{
+    if (move >= SKY_START && move <= SKY_LAND) return true;
+    if (move == SPIRAL || move == SPIRAL_SECOND || move == SPIRAL_FINISH)
+        return true;
+    if (move >= PULL_LEFT && move <= PULL_LATE_BACK) return true;
+    return false;
+}
+
+/* Group 0x40 reactions refused only while the two arts are active:
+ *   0x02/0x03  wind-pressure hold (0x4ba6ac), confirmed in old logs;
+ *   0x10/0x11/0x12 wind-pressure blowback/follow-up (0x4bc638/0x4bc80c);
+ *   0x13/0x14  tremor-style reaction (0x4bde24 variants 2/3, motion 0x409,
+ *              calls the skill-7 resistance helper 0x4f42d0).
+ * Ordinary hit stun/knockback (0x04/0x05/0x08/0x19/...), roar, stun and
+ * holds remain untouched, so this is not blanket invulnerability. */
+static bool is_wind_or_tremor_reaction(unsigned group, unsigned action)
+{
+    if (group != 0x40u) return false;
+    switch (action) {
+    case 0x02: case 0x03:
+    case 0x10: case 0x11: case 0x12:
+    case 0x13: case 0x14:
+        return true;
+    default:
+        return false;
+    }
+}
+
 static Word lance_action(Word actor, Word group, Word action, Word param)
 {
     steer_charge_thrust(actor);
     steer_charge_jump(actor);
     trace_lance_state(actor);
+    if (preview_actor(actor) && ground_active(actor) &&
+        is_windproof_tremorproof_art(ground.move)) {
+        if (is_wind_or_tremor_reaction(group, action)) {
+            forge_log(1, "[rise-lance] art wind/tremor immunity: move=%u blocked group=0x%x action=0x%x",
+                (unsigned)ground.move, (unsigned)group, (unsigned)action);
+            return 0;
+        }
+        /* Leave a trace for any other group-0x40 reaction during the art so
+         * an unlisted wind/tremor act can be identified from the next log. */
+        if (group == 0x40u)
+            forge_log(1, "[rise-lance] art other group0x40 reaction allowed: move=%u action=0x%x",
+                (unsigned)ground.move, (unsigned)action);
+    }
     /* 2.0.200: the absolute-art action cannot be cancelled through
      * lance_weapon (the engine only calls the action hook when the art is
      * ending).  Intercept that exit request and turn the buffered X into the

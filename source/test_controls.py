@@ -282,7 +282,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 226), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 227), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -1051,6 +1051,18 @@ def main() -> int:
     assert "pivot && motion_ended(actor, frame, motion->end)" not in ground
     assert "power_pivot_elapsed += FIELD(float, actor, 28);" in ground
     assert "power_pivot_actor = actor;" in ground
+    assert "static bool is_windproof_tremorproof_art(enum Move move)" in ground
+    assert "if (move >= SKY_START && move <= SKY_LAND) return true;" in ground
+    assert "if (move == SPIRAL || move == SPIRAL_SECOND || move == SPIRAL_FINISH)" in ground
+    assert "if (move >= PULL_LEFT && move <= PULL_LATE_BACK) return true;" in ground
+    assert "static bool is_wind_or_tremor_reaction(unsigned group, unsigned action)" in ground
+    assert "case 0x02: case 0x03:" in ground
+    assert "case 0x10: case 0x11: case 0x12:" in ground
+    assert "case 0x13: case 0x14:" in ground
+    assert "is_windproof_tremorproof_art(ground.move)) {" in ground
+    assert "is_wind_or_tremor_reaction(group, action)) {" in ground
+    assert "art wind/tremor immunity: move=%u blocked group=0x%x action=0x%x" in ground
+    assert "art other group0x40 reaction allowed: move=%u action=0x%x" in ground
     assert "2.0.224: Rise POWER_LEFT/RIGHT ends with Root rotated +45" in ground
     assert "if (!begin_move_at(actor, POWER_LOOP, 0, 0, 0.f)) {" in ground
     assert "sweep charge full" in ground
@@ -1192,7 +1204,7 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.226 loaded" in style
+    assert "riseLance Unbound build 2.0.227 loaded" in style
     assert "#define LANCE_VERBOSE_LOGS 0" in style
     assert "#define forge_log(...) do { if (LANCE_VERBOSE_LOGS) forge_log(__VA_ARGS__); } while (0)" in style
     build_script = (ROOT / "build_lance.py").read_text(encoding="utf-8")

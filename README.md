@@ -8,7 +8,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 - 游戏：MHGU / XX 1.4.0
 - 环境：MHGU Recomp（Forge 2.0.0 ABI）；主要在 Android Recomp 实机验证，PC Recomp 未实测
 - 插件显示名 / 安装目录：`riseLance: Unbound Edition` / `riseLance_unbound_edition`（NRO：`rise_lance_preview.nro`）
-- 当前版本：**2.0.226**（2.0.225 全部内容 + 冲刺步耐力与垫步同 160 并锁耐、力量防御耗耐 ×3、空中人车命中修复；为复现悬崖切书跳步问题日志重新开启）
+- 当前版本：**2.0.227**（2.0.226 全部内容 + 冲天突刺/流转突刺期间防风压防震；仍为日志开启测试版）
 - 仓库：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition>
 - 最新 Release：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition/releases/latest>
 - 完整改动记录：[说明.txt](说明.txt)
@@ -53,6 +53,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 - **腾空刺落地后续**：落地后可接任意 follow 动作（普攻、垫步、防御、盾撞、冲刺步、人车、横扫、防御刺、反击、收刀等）；所有动作从 0x596 空中突刺 F14 / 0x595 落地全段接收预输入，统一在 F32 执行，落地 F12 不再清掉队列。仍不自动补第二段 `LAND_THRUST`。
 - **空中人车持续攻击判定**：原版突进中 B+前起跳后，0x598 的空中人车段持续启用 Rise「空中突进」的切割判定（GU HDP 第 8 行，基础 MV 11 → 本 mod 的统一 9，hit-stop 4）；按 X/A 仍正常接原版 0x596 空中刺，不叠加两份命中。2.0.226 修复了首次 B 跳由原版引擎直接进入 0x598、没有设置空中命中标记导致判定从未启动的问题；下台阶/腾空触发的 0x597→0x596 链不受影响。
 - **垫步 / 冲刺步耐力**：两者都改用原生即时扣耐入口，每次消耗 **160**（满 600 约可垫 3.75 次）；动作期间把耐力钳在扣后上限，不再一边移动一边回耐，结束后恢复。其它动作耐力未改。
+- **冲天 / 流转 防风压防震**：冲天突刺（从起跳到落地收招）与流转突刺（含方向拉拽段和终结段）期间，拒绝原版风压受控动作 `0x40:0x02/0x03、0x10/0x11/0x12` 和震倒反应 `0x40:0x13/0x14`；普通受击/击飞、咆哮、眩晕、连打解除不受影响。日志会记 `art wind/tremor immunity`，其它 `group 0x40` 动作在狩技期间会记 `art other group0x40 reaction allowed` 供核对。
 - **前垫步上不高台阶**：高台阶减速判定跳过起步加速期（F10 前不把垫步初始低速累计为撞台阶），避免还没到台阶就在 F2~F8 过早触发原版 137 后掉落；真正顶住台阶时 F10 后仍会触发攀爬。原地被台阶完全挡住、单帧位移连 1.5 都不到的垫步，也会在 F10 武装探测并在 F11 慢帧累计后接原版 137，不再等到垫步结束走路才上去。`DASH_F / TACKLE` 等非垫步判定不变。
 - **垫步接防御冲刺**：早段保持连携态相对方向；只有垫步动画视觉收尾段才改为自由态，按左摇杆方向走 DASH_F。先 ZR 进入精防、再按 X 的情况也使用同一个视觉尾段分界；早段不会误变自由。
 - **任意动作接精防**：通过统一的 guard 入口进入精准防御，左摇杆可选择精防朝向；区分空精防与成功精防的重按窗口，不破坏原来的连携朝向。
@@ -117,15 +118,15 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 **默认构建（未加 `--logs`）从 2.0.225 起不输出任何 `[rise-lance]` 日志**（`forge_log` 调用在编译期移除，
 静默 NRO 520,192 字节）；正式版不会再打印启动日志行，这是有意关闭而不是没加载。
 
-**2.0.226 是为了复现「悬崖上用切书跳步没触发跳崖」特意用
+**2.0.226 / 2.0.227 是为了复现「悬崖上用切书跳步没触发跳崖」特意用
 `python build_lance.py --logs`（`-DLANCE_VERBOSE_LOGS=1`）构建的日志版**，所以这个版本的
 `[rise-lance]` 日志已重新打开，启动会看到：
 
 ```text
-[rise-lance] riseLance Unbound build 2.0.226 loaded: base=0x00200000
+[rise-lance] riseLance Unbound build 2.0.227 loaded: base=0x00200000
 ```
 
-版本可在 Forge 插件列表查看 ABI 2.0.226，模块 id 为 `MHGU.Lance.P13.zrguard226`。
+版本可在 Forge 插件列表查看 ABI 2.0.227，模块 id 为 `MHGU.Lance.P13.zrguard227`。
 日志版常用功能日志：
 
 ```text
