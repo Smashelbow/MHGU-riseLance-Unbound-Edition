@@ -86,6 +86,10 @@ enum {
     GUARD_DASH_PREINPUT_FRAME = 14, HOP_PREINPUT_FRAME = 8,
     HOP_CHAIN_CANCEL_EARLY = 4,
     HOP_ATTACK_CANCEL_EARLY = 8,
+    /* 2.0.222: do not count the hop's acceleration frames as a slowed step.
+     * log145's low step triggered native 137 at F2~F8 with peak 0.85..1.41
+     * before the hop had reached it, then dropped back down. */
+    HOP_STEP_CLIMB_ARM_FRAME = 10,
     LEAP_CHARGE_PREINPUT_FRAME = 14,
     /* 2.0.217: LAND_THRUST's normal follow node (and the frame at which the
      * queued landing shield tackle is allowed to execute). */
@@ -5397,7 +5401,10 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
             if (forward > ground.step_peak) ground.step_peak = forward;
             float slow_limit = ground.step_peak * .2f;
             if (slow_limit < 1.5f) slow_limit = 1.5f;
-            if (ground.step_armed && forward < slow_limit) {
+            if (ground.step_armed &&
+                (!is_hop(ground.move) ||
+                 step_frame >= (float)HOP_STEP_CLIMB_ARM_FRAME) &&
+                forward < slow_limit) {
                 if (ground.step_slow < 255) ++ground.step_slow;
             } else if (ground.step_armed) {
                 ground.step_slow = 0;

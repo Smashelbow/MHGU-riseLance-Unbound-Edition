@@ -638,7 +638,7 @@ EXPORT void forge_onLoad(PluginInitParam *params)
 {
     params->major = 2;
     params->minor = 0;
-    params->patch = 221;
+    params->patch = 222;
 const char plugin_name[] = "riseLance: Unbound Edition";
     for (unsigned i = 0; i < sizeof(plugin_name); ++i) params->name[i] = plugin_name[i];
 }
@@ -646,7 +646,7 @@ const char plugin_name[] = "riseLance: Unbound Edition";
 EXPORT void forge_onInit(void)
 {
     base = forge_mem_getMainTextAddr();
-        forge_log(1, "[rise-lance] riseLance Unbound build 2.0.221 loaded: base=0x%08x", base);
+        forge_log(1, "[rise-lance] riseLance Unbound build 2.0.222 loaded: base=0x%08x", base);
 }
 
 static void install(void)

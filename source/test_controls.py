@@ -274,7 +274,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 221), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 222), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -1142,7 +1142,7 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.221 loaded" in style
+    assert "riseLance Unbound build 2.0.222 loaded" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style
@@ -1416,6 +1416,7 @@ def main() -> int:
     assert "start -= (unsigned)HOP_ATTACK_CANCEL_EARLY;" in ground
     assert "if (start > 4) start -= 4;" not in ground
     assert "HOP_CHAIN_CANCEL_EARLY = 4," in ground
+    assert "HOP_STEP_CLIMB_ARM_FRAME = 10," in ground
     assert "if (is_hop(move) && input == INPUT_EVADE) {" in ground
     assert "start -= (unsigned)HOP_CHAIN_CANCEL_EARLY;" in ground
     assert "prior = prior > (unsigned)HOP_CHAIN_CANCEL_EARLY ?" in ground
@@ -1497,7 +1498,9 @@ def main() -> int:
     assert "2.0.173: log111's first forward hop was already against the" in ground
     assert "float slow_limit = ground.step_peak * .2f;" in ground
     assert "if (slow_limit < 1.5f) slow_limit = 1.5f;" in ground
-    assert "if (ground.step_armed && forward < slow_limit) {" in ground
+    assert "if (ground.step_armed && forward < slow_limit) {" not in ground
+    assert "step_frame >= (float)HOP_STEP_CLIMB_ARM_FRAME) &&" in ground
+    assert "if (ground.step_armed &&" in ground
     assert "if (ground.step_armed && ground.step_slow >= 2 && !ground.step_skip) {" in ground
     assert "ground.step_forward = forward;" in ground
     assert "ground.step_peak = 0.f;" in ground

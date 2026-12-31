@@ -7,7 +7,36 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.221（2.0.220 全部内容 + 空中突刺中 ZR+X/A 不再触发空中瞄准改向）。
+2.0.222（2.0.221 全部内容 + 前垫步高台阶判定跳过起步加速期，避免过早触发原版137）。
+
+本版为 2.0.222（前垫步上不高台阶：阈值/起步减速判定修正）：
+- 用户反馈并附 `Downloadslog(145).txt`（474,152 字节，build 2.0.221）：
+  「遇到了垫步一直上不去一个不高的台阶。可能阈值设计不好」。
+- log145 证据：
+  * 台阶高度约 65.6~73.9、dist 64/96（并不高），但大量 `high step ahead` 在
+    垫步 F2~F8 就触发，此时 speed/peak 只有 0.85~1.41：例如 L1695/L1704 frame2
+    peak1.29/1.25、L1892 frame5 peak0.85、L2659 frame5 peak1.11、L2908 frame4
+    peak1.41。随后 native 137 从还没到台阶的位置启动，角色落到台阶旁/上方后
+    立刻 terrain drop request（目标方向常与攀爬方向相反）又掉回来，形成反复
+    free hop→high step ahead→native 137→terrain drop。
+  * 对比：L2557 在真正滑到台阶时的 F20 high step ahead（speed-0.05 peak10.14）
+    经 native 137 后 L2628~L2630 到达 y207.4/211.3 的上层；说明台阶本身可由
+    原版137爬。问题主要在起步加速阶段的低速被误判成“撞台阶减速”。
+  * 当前判定：`step_armed` 可在 travel2>2.25 时开启，`step_slow` 每帧 forward<
+    slow_limit(至少1.5) 就累加；垫步起步 F0~F9 速度本来低于1.5，两个慢帧后即
+    在 F2 左右触发。
+①修复（ground.inc）：
+  * 新增 `HOP_STEP_CLIMB_ARM_FRAME=10`；在 `ground.step_slow` 累加条件增加
+    “对垫步（is_hop）必须 step_frame>=10”（DASH_F/TACKLE 等非 hop 不变）。
+  * 垫步 F0~F9 不再累计 slow；如果只是起步加速，F10 后速度已经高于 slow_limit，
+    慢计数会清零不触发；如果确实已经顶在台阶上，F10 后仍慢，会在约 F11 触发
+    原版137，保留“贴台阶起跳”的情况。
+  * 不改 probe_high_step_ahead 高度50~260范围、距离、speed/peak 权重、stick±45°
+    闸门、137/138选择或其它动作；2.0.221全部内容保留。
+- 2.0.222 测试/哈希：ABI(2,0,222)、启动 `riseLance Unbound build 2.0.222 loaded`；
+  build/test/reloc PASS（relative=73 absolute=0 global=0 jump=15，88处写入）。
+  NRO 552,960 字节，SHA-256
+  `17108a48c44269969e91eba4face638f1d8b634e65e88d2795bcd8a2bf48c2ec`；ARC未改。
 
 本版为 2.0.221（空中刺按 ZR+X/A 不再改变方向）：
 - 用户反馈并附 `Downloadslog(144).txt`（242,679 字节，build 2.0.220）：
@@ -4421,6 +4450,19 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
      - 待用户实机确认：人车终结刺主段第28帧即可预输入（`charge finish queued`），
        第44帧 `charge finish follow` 取消后摇；盾牌冲锋 A 突刺后续第36帧
        接收、第66帧取消，推杆移动取消第86帧；应比旧版稍跟手。
+   · 2.0.222 前垫步上不高台阶：跳过起步加速期的慢帧，避免过早137：
+      用户附log145(build2.0.221)「遇到了垫步一直上不去一个不高的台阶。可能阈值
+      设计不好」。log显示台阶height65.6~73.9/dist64~96不高，但多次high step ahead
+      在F2~F8触发、peak仅0.85~1.41（L1695/1704 frame2 peak1.29/1.25、L1892 frame5
+      peak0.85、L2659 frame5 peak1.11、L2908 frame4 peak1.41），native137未到
+      台阶就启动，之后terrain drop掉回；而L2557在F20真实顶住台阶（peak10.14）
+      后L2628~2630到y207.4/211.3说明原版137本身可爬。2.0.222新增
+      HOP_STEP_CLIMB_ARM_FRAME=10，step_slow累加条件对is_hop增加step_frame>=10
+      （DASH_F/TACKLE不变）；F0~F9不累计，若只是加速则F10后速度恢复清慢计数，
+      若真顶台阶则F10后仍慢约F11触发137。不改高度50~260/距离/speed权重/
+      stick±45°/137/138选择。测试新增常量/旧条件不存在/新条件断言；ABI(2,0,222)、
+      启动 riseLance Unbound build 2.0.222 loaded；build/test/reloc PASS；NRO 552,960
+      / 17108a48c44269969e91eba4face638f1d8b634e65e88d2795bcd8a2bf48c2ec；ARC未改。
    · 2.0.221 空中刺按 ZR+X/A 不再触发 air aim 改向：
       用户附log144(build 2.0.220)「在空中刺按zr x居然能改变方向」，又说可能看错。
       log证实：L1505 guard ZR+X->guard dash、L1506 follow queued input=4(STEP)
@@ -8856,9 +8898,9 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 NRO：
   大小 552960 字节
-  module id: MHGU.Lance.P13.zrguard221
-  onLoad: Forge 2.0.221，插件名「riseLance: Unbound Edition」
-  SHA-256: be52db7033d0319fa8f1b93ec25c482efbdf0f397c1f74be4b5b9b880439f08c
+  module id: MHGU.Lance.P13.zrguard222
+  onLoad: Forge 2.0.222，插件名「riseLance: Unbound Edition」
+  SHA-256: 17108a48c44269969e91eba4face638f1d8b634e65e88d2795bcd8a2bf48c2ec
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节
