@@ -8,7 +8,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 - 游戏：MHGU / XX 1.4.0
 - 环境：MHGU Recomp（Forge 2.0.0 ABI）；主要在 Android Recomp 实机验证，PC Recomp 未实测
 - 插件显示名 / 安装目录：`riseLance: Unbound Edition` / `riseLance_unbound_edition`（NRO：`rise_lance_preview.nro`）
-- 当前版本：**2.0.217**（盾冲终结刺 ±15°、切书/跳步后狩技、两处动画抽搐、落地盾撞时机、后垫步下坡）
+- 当前版本：**2.0.218**（2.0.217 全部内容 + 后垫步自然下落前的离缘小位移）
 - 仓库：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition>
 - 最新 Release：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition/releases/latest>
 - 完整改动记录：[说明.txt](说明.txt)
@@ -78,6 +78,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 - **移动与地形**：
   - 垫步、后撤步、防御冲刺、盾撞遇到台阶/悬崖时改用对应的原生落差或腾空处理；
   - 后垫步（HOP_B/HOP_LONG）在脚下 10–50 单位悬空、且移动方向前方出现 >30 单位下降时立即转入自然下落，不再站在空中播完整段；
+  - 后垫步转入自然下落时会沿后垫步移动方向补一个小位移（台阶边缘固定 24 单位；前方下坡按探测距离动态，最多 40 单位），让角色先离开踏面再落，不再看起来还踩着台阶就掉下；
   - 拔刀攻击/绝对艺术接出的下台阶攻击也会在落差前转入正确腾空；
   - 冲刺步上台阶、切书闪避、收尾 B 键等路径修复漏动作和误动作。
   - 连续坡面不再被“高台阶/悬崖”探针误判：探测会检查到候选点之间是否存在连续
@@ -113,7 +114,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 启动日志应看到：
 
 ```text
-[rise-lance] riseLance Unbound build 2.0.217 loaded: base=0x00200000
+[rise-lance] riseLance Unbound build 2.0.218 loaded: base=0x00200000
 ```
 
 常用功能日志：

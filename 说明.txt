@@ -7,8 +7,30 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.217（含盾冲终结刺15°、切书/切书跳步后狩技、切书跳步与力量防御转向抽搐、
-落地盾撞延后、后垫步下坡自然下落）。
+2.0.218（2.0.217 全部内容 + 后垫步下台阶/下坡自然下落时先向后小位移离缘）。
+
+本版为 2.0.218（后垫步自然下落前先离开台阶边缘）：
+- 用户反馈：「后垫步下台阶会精确在台阶边缘开始进入落下，有时候踩在台阶上。
+  是不是需要加一个往后偏移一点位置的效果」。
+①后垫步自然下落的离缘小位移（ground.inc）：
+  * 2.0.217 的下坡前探和原生 probe_step_floor 会在角色中心刚跨到台阶边缘、
+    甚至视觉上还踩着台阶时就转入自然下落。单靠下落会显得从台阶上直接掉；
+    用户建议在触发时向后偏移少量位置。
+  * 新增 `backstep_edge_nudge(actor, move, frame, offset)`：沿后垫步移动方向
+    `ground.step_direction`（HOP_B/HOP_LONG 为向后）直接移动少量位置，不改
+    动作/输入/下落性质。固定偏移 24 单位用于原生 probe_step_floor 下台阶、
+    空域/逐帧无地面以及武器尾钩等后垫步下落交接点；`update_backstep_air`
+    的前方下坡分支在探测距离 <=32 时使用 `探测距离 + 8`（最多 40），
+    探测距离 >32 的缓坡仍直接自然下落、不额外位移。
+  * 日志：`backstep edge nudge: move=%u frame=%.1f offset=%.1f x=%.1f z=%.1f`。
+  * 只改 HOP_B/HOP_LONG 自然下落交接时的位置；平地/贴地跳步、台阶高度阈值、
+    >50 空域分支、HOP_F/L/R 和其它动作判定不变。
+②2.0.217 全部内容保留（盾冲终结刺15°、切书/切书跳步狩技、切书跳步与力量防御
+  转向抽搐修复、落地盾撞 F32、后垫步下坡自然下落）。
+- 2.0.218 测试/哈希：ABI(2,0,218)、启动 `riseLance Unbound build 2.0.218 loaded`；
+  build/test/reloc PASS（relative=73 absolute=0 global=0 jump=15，88处写入）。
+  NRO 552,960 字节，SHA-256
+  `8bc3055ccc7b06b1985e936ce8d60d987fc03e635ede9c50b3079f1a641ca7be`；ARC未改。
 
 本版为 2.0.217（六项修复）：
 - 用户要求/反馈：
@@ -4313,6 +4335,17 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
      - 待用户实机确认：人车终结刺主段第28帧即可预输入（`charge finish queued`），
        第44帧 `charge finish follow` 取消后摇；盾牌冲锋 A 突刺后续第36帧
        接收、第66帧取消，推杆移动取消第86帧；应比旧版稍跟手。
+   · 2.0.218 后垫步自然下落前离缘小位移：
+      用户反馈「后垫步下台阶会精确在台阶边缘开始进入落下，有时候踩在台阶上」，
+      建议加一点向后偏移。2.0.217 下坡前探/原生 probe_step_floor 会在中心刚到
+      边缘时转入下落。新增 backstep_edge_nudge：沿 ground.step_direction（后垫步
+      移动方向）移动位置；原生 probe_step_floor 下台阶、空域/逐帧无地面、武器
+      尾钩等交接用固定 24 单位；update_backstep_air 前方下坡分支在 slope_distance
+      <=32 时用 slope_distance+8（最多40），>32 缓坡直接自然下落不偏移。日志
+      backstep edge nudge。只改 HOP_B/HOP_LONG 自然下落交接位置；平地/贴地、
+      台阶阈值、>50空域、HOP_F/L/R及其它动作不变。ABI(2,0,218)、启动
+      riseLance Unbound build 2.0.218 loaded；build/test/reloc PASS；NRO 552,960
+      / 8bc3055ccc7b06b1985e936ce8d60d987fc03e635ede9c50b3079f1a641ca7be；ARC未改。
    · 2.0.217 六项：盾冲终结刺15°、切书/跳步狩技、两处抽搐、落地盾撞F32、后垫步下坡：
       ①盾牌冲锋接终结刺：follow_move 的 SHIELD_RUN/SHIELD_STOP+INPUT_HIGH（A→
       SHIELD_THRUST）原用 input==HIGH?TURN_30:TURN_15；改为 int limit=
@@ -8696,9 +8729,9 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 NRO：
   大小 552960 字节
-  module id: MHGU.Lance.P13.zrguard217
-  onLoad: Forge 2.0.217，插件名「riseLance: Unbound Edition」
-  SHA-256: fdb2c367dbb133c3fd22f7e9ac6a98fc935d346f1eed3c45c9704215b0674099
+  module id: MHGU.Lance.P13.zrguard218
+  onLoad: Forge 2.0.218，插件名「riseLance: Unbound Edition」
+  SHA-256: 8bc3055ccc7b06b1985e936ce8d60d987fc03e635ede9c50b3079f1a641ca7be
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节

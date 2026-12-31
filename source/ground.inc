@@ -2868,6 +2868,28 @@ static void update_draw_attack_step_jump(Word actor)
     native_action(actor, 16, 38, 0);
 }
 
+/* 2.0.218: a backstep that hands off to the natural fall exactly as its
+ * center crosses a step edge can still look like it is dropping from on top
+ * of the step.  Add a small displacement along the backstep's own travel
+ * direction so the hunter clears the edge first.  The offset is deliberately
+ * small (one probe step plus a margin), not a teleport. */
+static const float BACKSTEP_EDGE_NUDGE_FIXED = 24.f;
+static const float BACKSTEP_EDGE_NUDGE_LIMIT = 32.f;
+static const float BACKSTEP_EDGE_NUDGE_MARGIN = 8.f;
+
+static void backstep_edge_nudge(Word actor, enum Move move, float frame, float offset)
+{
+    if (!actor || offset <= 0.f) return;
+    float x = FIELD(float, actor, POSITION_X) +
+        lance_sine(ground.step_direction) * offset;
+    float z = FIELD(float, actor, POSITION_Z) +
+        lance_sine((uint16_t)(ground.step_direction + 0x4000u)) * offset;
+    FIELD(float, actor, POSITION_X) = x;
+    FIELD(float, actor, POSITION_Z) = z;
+    forge_log(1, "[rise-lance] backstep edge nudge: move=%u frame=%.1f offset=%.1f x=%.1f z=%.1f",
+        (unsigned)move, (double)frame, (double)offset, (double)x, (double)z);
+}
+
 /* 2.0.201 (log134): the backstep floor checks inside the action/weapon hooks
  * still did not run during the hovered frames, so HOP_B/HOP_LONG kept
  * standing in mid-air until the clip ended.  forge_onUpdate runs every
@@ -2890,10 +2912,15 @@ static void update_backstep_air(Word actor)
         slope_drop > 30.f && slope_distance <= 96.f;
     if (near) {
         if (!downslope) return;
+        float frame = FIELD(float, actor, MOTION_FRAME);
+        float nudge = 0.f;
+        if (slope_distance <= BACKSTEP_EDGE_NUDGE_LIMIT)
+            nudge = slope_distance + BACKSTEP_EDGE_NUDGE_MARGIN;
         forge_log(1, "[rise-lance] backstep downslope ahead -> natural fall: move=%u frame=%.1f y=%.1f drop=%.1f dist=%.1f",
-            (unsigned)ground.move, FIELD(float, actor, MOTION_FRAME),
+            (unsigned)ground.move, frame,
             (double)FIELD(float, actor, POSITION_Y), (double)slope_drop,
             (double)slope_distance);
+        backstep_edge_nudge(actor, ground.move, frame, nudge);
         clear_ground(actor);
         FIELD(uint8_t, actor, PHYSICS_MODE) = 2;
         native_action(actor, 4, 1, 0);
@@ -2904,6 +2931,8 @@ static void update_backstep_air(Word actor)
     forge_log(1, "[rise-lance] backstep per-frame no floor -> natural fall: move=%u frame=%.1f y=%.1f floor=%.1f drop=%.1f",
         (unsigned)ground.move, FIELD(float, actor, MOTION_FRAME),
         (double)FIELD(float, actor, POSITION_Y), (double)floor, (double)fall);
+    backstep_edge_nudge(actor, ground.move, FIELD(float, actor, MOTION_FRAME),
+                        BACKSTEP_EDGE_NUDGE_FIXED);
     clear_ground(actor);
     FIELD(uint8_t, actor, PHYSICS_MODE) = 2;
     native_action(actor, 4, 1, 0);
@@ -3365,6 +3394,7 @@ static void update_ground(Word actor)
                 forge_log(1, "[rise-lance] backstep no floor -> natural fall: move=%u frame=%.1f y=%.1f floor=%.1f drop=%.1f",
                     (unsigned)move, frame, (double)before,
                     (double)probe_target, (double)(before - probe_target));
+                backstep_edge_nudge(actor, move, frame, BACKSTEP_EDGE_NUDGE_FIXED);
                 clear_ground(actor);
                 FIELD(uint8_t, actor, PHYSICS_MODE) = 2;
                 native_action(actor, 4, 1, 0);
@@ -3382,6 +3412,7 @@ static void update_ground(Word actor)
             forge_log(1, "[rise-lance] backstep no floor -> natural fall (empty air): move=%u frame=%.1f y=%.1f floor=%.1f drop=%.1f",
                 (unsigned)move, frame, (double)FIELD(float, actor, POSITION_Y),
                 (double)floor, (double)fall);
+            backstep_edge_nudge(actor, move, frame, BACKSTEP_EDGE_NUDGE_FIXED);
             clear_ground(actor);
             FIELD(uint8_t, actor, PHYSICS_MODE) = 2;
             native_action(actor, 4, 1, 0);
@@ -5753,6 +5784,8 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
                 (unsigned)ground.move, FIELD(float, actor, MOTION_FRAME),
                 (double)FIELD(float, actor, POSITION_Y), (double)floor,
                 (double)fall);
+            backstep_edge_nudge(actor, ground.move, FIELD(float, actor, MOTION_FRAME),
+                                BACKSTEP_EDGE_NUDGE_FIXED);
             clear_ground(actor);
             FIELD(uint8_t, actor, PHYSICS_MODE) = 2;
             native_action(actor, 4, 1, 0);

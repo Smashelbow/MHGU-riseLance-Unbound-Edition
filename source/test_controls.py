@@ -274,7 +274,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 217), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 218), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -856,6 +856,13 @@ def main() -> int:
     assert "backstep downslope ahead -> natural fall: move=%u frame=%.1f y=%.1f drop=%.1f dist=%.1f" in ground
     assert "bool downslope = near && current_drop > 10.f &&" in ground
     assert "slope_drop > 30.f && slope_distance <= 96.f;" in ground
+    assert "static void backstep_edge_nudge(Word actor, enum Move move, float frame, float offset)" in ground
+    assert "backstep edge nudge: move=%u frame=%.1f offset=%.1f x=%.1f z=%.1f" in ground
+    assert "static const float BACKSTEP_EDGE_NUDGE_FIXED = 24.f;" in ground
+    assert "if (slope_distance <= BACKSTEP_EDGE_NUDGE_LIMIT)" in ground
+    assert "nudge = slope_distance + BACKSTEP_EDGE_NUDGE_MARGIN;" in ground
+    assert "backstep_edge_nudge(actor, ground.move, frame, nudge);" in ground
+    assert "backstep_edge_nudge(actor, move, frame, BACKSTEP_EDGE_NUDGE_FIXED);" in ground
     assert "high cliff ahead -> action38: move=%u dir=%u drop=%.1f dist=%.1f frame=%.1f y=%.1f" in ground
     assert "if (ground.move == HOP_F && FIELD(uint16_t, actor, ACTION_GROUP) == 16 &&" in ground
     assert "ATTACK_CHORD_GRACE_FRAMES = 6," in ground
@@ -1118,7 +1125,7 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.217 loaded" in style
+    assert "riseLance Unbound build 2.0.218 loaded" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style
