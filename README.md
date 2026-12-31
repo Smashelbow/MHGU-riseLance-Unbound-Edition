@@ -8,7 +8,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 - 游戏：MHGU / XX 1.4.0
 - 环境：MHGU Recomp（Forge 2.0.0 ABI）；主要在 Android Recomp 实机验证，PC Recomp 未实测
 - 插件显示名 / 安装目录：`riseLance: Unbound Edition` / `riseLance_unbound_edition`（NRO：`rise_lance_preview.nro`）
-- 当前版本：**2.0.220**（2.0.219 全部内容 + 腾空刺落地后续统一可接任何动作、统一 F32 节点）
+- 当前版本：**2.0.221**（2.0.220 全部内容 + 空中刺按 ZR+X/A 不再触发空中瞄准改向）
 - 仓库：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition>
 - 最新 Release：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition/releases/latest>
 - 完整改动记录：[说明.txt](说明.txt)
@@ -74,6 +74,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 
 - **减少不必要的输入延迟**：人车/横扫取消单面隐藏等待；预输入尽量贴近动作自身窗口，不用“先藏键等另一键”解决和弦。
 - **攻击方向**：平刺/上刺/连续刺、跳刺、绝对艺术及其拔刀派生都可用左摇杆控制方向；盾牌冲锋保留有限的转向速度。
+- **空中突刺的 ZR+X/A**：只作为落地 follow（防御/盾撞/冲刺步等）记录，不再触发空中瞄准改向；没有 ZR 的普通 X/A 仍保留首次瞄准一次。
 - **移动与地形**：
   - 垫步、后撤步、防御冲刺、盾撞遇到台阶/悬崖时改用对应的原生落差或腾空处理；
   - 后垫步（HOP_B/HOP_LONG）在脚下 10–50 单位悬空、且移动方向前方出现 >30 单位下降时立即转入自然下落，不再站在空中播完整段；
@@ -113,7 +114,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 启动日志应看到：
 
 ```text
-[rise-lance] riseLance Unbound build 2.0.220 loaded: base=0x00200000
+[rise-lance] riseLance Unbound build 2.0.221 loaded: base=0x00200000
 ```
 
 常用功能日志：

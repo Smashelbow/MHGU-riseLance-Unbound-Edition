@@ -274,7 +274,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 220), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 221), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -699,6 +699,8 @@ def main() -> int:
     assert "unsigned attack = held_buttons | pressed_buttons;" in ground
     assert "if (!(attack & (HUNTER_X | HUNTER_A))) return;" in ground
     assert "if (charge_jump_aimed) return;" in ground
+    assert "if (held_buttons & guard_button()) return;" in ground
+    assert "if (FIELD(uint16_t, actor, BUTTONS_HELD) & guard_button()) return;" in ground
     assert "heading != charge_jump_chain_heading" not in ground
     assert "charge jump attack input: action=%u motion=0x%x frame=%.1f physics=%u" in ground
     assert "charge jump late attack: heading=%u action=%u motion=0x%x frame=%.1f" in ground
@@ -1140,7 +1142,7 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.220 loaded" in style
+    assert "riseLance Unbound build 2.0.221 loaded" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style

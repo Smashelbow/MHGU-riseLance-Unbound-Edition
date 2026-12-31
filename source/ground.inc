@@ -4329,10 +4329,15 @@ static void steer_charge_jump(Word actor)
         }
         if (menu_owns_input() || (held_buttons & HUNTER_ZL)) return;
         /* Do not turn the jump/flight just by moving the stick.  Only an
-         * attack input (X or A held/pressed in the air) aims the aerial
-         * attack once toward the left stick (log135 showed held/mashed X
-         * changing the heading again every frame, including after touchdown). */
+         * unmodified attack input (X or A held/pressed in the air, without
+         * the ZR guard modifier) aims the aerial attack once toward the left
+         * stick (log135 showed held/mashed X changing the heading again every
+         * frame, including after touchdown).  log144 showed ZR+X recorded as
+         * a landing guard-dash follow also satisfying the old X/A aim check
+         * and turning the aerial thrust in mid-air; keep guard follows out
+         * of the aim decision. */
         if (charge_jump_aimed) return;
+        if (held_buttons & guard_button()) return;
         if (!(attack & (HUNTER_X | HUNTER_A))) return;
         if (!stick(actor)) return;
         uint16_t previous = FIELD(uint16_t, actor, HEADING);
@@ -4363,6 +4368,7 @@ static void steer_charge_jump(Word actor)
     }
     if (menu_owns_input() || (FIELD(uint16_t, actor, BUTTONS_HELD) & HUNTER_ZL)) return;
     if (charge_jump_aimed) return;
+    if (FIELD(uint16_t, actor, BUTTONS_HELD) & guard_button()) return;
     if (!stick(actor)) return;
     uint16_t previous = FIELD(uint16_t, actor, HEADING);
     uint16_t heading = input_direction(actor);

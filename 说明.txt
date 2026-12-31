@@ -7,7 +7,36 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.220（2.0.219 全部内容 + 腾空刺落地后续统一成可接任何动作、统一 F32 节点）。
+2.0.221（2.0.220 全部内容 + 空中突刺中 ZR+X/A 不再触发空中瞄准改向）。
+
+本版为 2.0.221（空中刺按 ZR+X/A 不再改变方向）：
+- 用户反馈并附 `Downloadslog(144).txt`（242,679 字节，build 2.0.220）：
+  「在空中刺按zr x居然能改变方向」；随后说「好像复现不出来了不知道是不是看错。你看看日志」。
+- log144 证实并非看错：
+  * L1503 chain start(0x596)→L1505 `guard ZR+X: book=BLUE tackle=0 directed=1
+    -> guard dash`→L1506 `charge jump follow queued: input=4 motion=0x596 frame=19.0`
+    →L1507 **`charge jump air aim: heading 10583 -> 31518` state16 action86
+    motion=0x596 frame19 physics2**→L1508 再次guard ZR+X→L1510落地静音→L1511
+    `charge jump landing follow: input=4 frame=32.0`。
+  * 另 L1109~L1112 同样：follow queued input=5/input=4 (guard/step) 后
+    `charge jump air aim: heading 3847 -> 30244` at 0x596 frame21；L540~L546
+    action35/0x595 的 ZR+X guard dash 也触发 heading 1377 -> 44261。
+  * 结论：2.0.220 把所有输入都记为落地后续后，ZR+X 的 X 仍被旧 air-aim 的
+    `attack & (X|A)` 判定当成空中瞄准输入；ZR 修饰没有排除，所以在空中刺中改了朝向。
+    即使不放开全输入，这个 air-aim 条件本身也应排除 ZR+X/A。
+①修复（ground.inc steer_charge_jump）：
+  * chain 分支 air aim 前新增 `if (held_buttons & guard_button()) return;`；
+  * 旧 charge_jump_actor fallback air aim 前新增
+    `if (FIELD(uint16_t, actor, BUTTONS_HELD) & guard_button()) return;`。
+  * ZR+X / ZR+A 只作为防御/盾撞/冲刺步等落地 follow 记录，不再触发 air aim；
+    没有 ZR 的普通 X/A 仍保留“首次按攻击输入/推杆时瞄准一次”的行为；ZL 的 art
+    拦截规则不变。
+②2.0.220 全部内容保留（空刺落地所有 read_input 后续统一 F32；以及 2.0.219 空精防
+  重防、2.0.218 后垫步离缘、2.0.217 全部改动）。
+- 2.0.221 测试/哈希：ABI(2,0,221)、启动 `riseLance Unbound build 2.0.221 loaded`；
+  build/test/reloc PASS（relative=73 absolute=0 global=0 jump=15，88处写入）。
+  NRO 552,960 字节，SHA-256
+  `be52db7033d0319fa8f1b93ec25c482efbdf0f397c1f74be4b5b9b880439f08c`；ARC未改。
 
 本版为 2.0.220（腾空刺落地后续“可接任何动作”，统一预输入/取消节点）：
 - 用户反馈：「空刺落地后只能接普攻和我们加的盾撞和冲刺步，估计原版就是这样，需要
@@ -4392,6 +4421,20 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
      - 待用户实机确认：人车终结刺主段第28帧即可预输入（`charge finish queued`），
        第44帧 `charge finish follow` 取消后摇；盾牌冲锋 A 突刺后续第36帧
        接收、第66帧取消，推杆移动取消第86帧；应比旧版稍跟手。
+   · 2.0.221 空中刺按 ZR+X/A 不再触发 air aim 改向：
+      用户附log144(build 2.0.220)「在空中刺按zr x居然能改变方向」，又说可能看错。
+      log证实：L1505 guard ZR+X->guard dash、L1506 follow queued input=4(STEP)
+      motion0x596 frame19、L1507 air aim heading 10583->31518 at 0x596 frame19，
+      随后L1511 F32 landing follow input=4；L1109-1112也有 input=5/4 后
+      heading3847->30244 (0x596 frame21)；L540-546 action35/0x595 ZR+X也触发
+      heading1377->44261。2.0.220把所有输入记录为落地后续后，ZR+X的X仍被旧
+      air-aim的attack&(X|A)当成瞄准；ZR修饰未排除。2.0.221在两处aim前加
+      `if (held_buttons & guard_button()) return;` 与fallback
+      `if (FIELD(actor,BUTTONS_HELD) & guard_button()) return;`；ZR+X/A只作落地
+      防御/盾撞/冲刺步follow，不触发aim；无ZR的普通X/A仍首次瞄准一次。保留
+      2.0.220全输入F32落地等全部内容。测试新增两处guard检查断言；ABI(2,0,221)、
+      启动 riseLance Unbound build 2.0.221 loaded；build/test/reloc PASS；NRO 552,960
+      / be52db7033d0319fa8f1b93ec25c482efbdf0f397c1f74be4b5b9b880439f08c；ARC未改。
    · 2.0.220 腾空刺落地后续统一“可接任何动作”+统一预输入/取消节点：
       用户反馈空刺落地后只能接普攻和2.0.216加的盾撞/冲刺步，垫步打不出来，感觉
       预输入太晚；冲刺步取消时机与盾撞不同、很早，要求按“可接任何动作”原则统一。
@@ -8813,9 +8856,9 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 NRO：
   大小 552960 字节
-  module id: MHGU.Lance.P13.zrguard220
-  onLoad: Forge 2.0.220，插件名「riseLance: Unbound Edition」
-  SHA-256: 03df41cb8e8438e46161f219ce4a85a9237d20f25b7db6eea4c2f998fe754788
+  module id: MHGU.Lance.P13.zrguard221
+  onLoad: Forge 2.0.221，插件名「riseLance: Unbound Edition」
+  SHA-256: be52db7033d0319fa8f1b93ec25c482efbdf0f397c1f74be4b5b9b880439f08c
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节
