@@ -7,7 +7,35 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.224（2.0.223 全部内容 + 垫步期间锁耐、力量防御转向接循环无混合、原地被挡的垫步也能触发高台阶）。
+2.0.225（2.0.224 全部内容 + 垫步单次耐力消耗翻倍至160；正式版默认编译移除全部日志）。
+
+本版为 2.0.225（垫步消耗翻倍 + 正式版静默日志）：
+- 用户反馈（build 2.0.224 实机确认「基本好了」）：
+  「但是垫步消耗看起来时原版垫步的一半。翻倍一下然后不再输出log当正式版发github吧。
+  下次我说要改才继续输出log。我怕输出log影响性能。除非不影响那可以不禁用。」
+- ① 垫步耐力：单次从80改为160（仍走原生即时扣耐入口，仍保留2.0.224的垫步
+  期间锁耐上限，垫步结束才恢复）。满600时为600/160=3.75次，不再是原版的一半。
+- ② 正式版不再输出日志：
+  * style.c 顶部新增 `LANCE_VERBOSE_LOGS`（默认0）；默认构建时把 `forge_log`
+    宏重定向到 `do { if (0) forge_log(...); } while(0)`，-O2把全部调用和格式字符串
+    从机器码中移除。常量假分支让 -Werror 仍能看到日志参数里的变量，不会引入
+    未使用变量编译错误；运行期没有日志调用开销。
+  * build_lance.py 默认静默构建；需要现场日志时加 `--logs`（即
+    `-DLANCE_VERBOSE_LOGS=1`）重新生成调试版。2.0.225 这次发布的是默认静默版。
+  * 正式版NRO从552,960降到520,192字节；二进制内已确认不含 `[rise-lance]`、
+    `hop stamina cost`、`field history dump`、`charge jump chain start` 等日志字符串，
+    模块id仍为 `MHGU.Lance.P13.zrguard225`。正式版启动不会再出现
+    `[rise-lance] riseLance Unbound build ... loaded` 行，这是有意关闭，不是没加载；
+    版本可在Forge插件列表看ABI 2.0.225。
+  * 测试在无日志NRO上通过；控制测试里3处对 forge_log 导入槽的stub改为可缺省
+    （正式版没有该导入也不再报错）。`--logs` 调试构建仍能生成552,960字节带日志NRO，
+    以后要改时可用回。
+- ③ 2.0.224全部保留：垫步锁耐（现在覆盖160）、力量防御转向接循环无混合、
+  原地被挡垫步F10武装；空中人车持续判定与2.0.223/2.0.222内容不变。
+- 测试/哈希：ABI(2,0,225)、`riseLance Unbound build 2.0.225 loaded`（仅--logs版）；
+  build/test/reloc PASS（relative=73 absolute=0 global=0 jump=14，87处写入）；
+  NRO 520,192字节，SHA-256
+  `dcad5f27c4c70bc8a317b6cd68caf61d135ba953598b0277ec9f6b36428dba17`；ARC未改。
 
 本版为 2.0.224（垫步锁耐 + 力量防御转向收尾 + 原地被挡垫步的上台阶）：
 - 用户反馈并附 `Downloadslog(147).txt`（170,486 字节，build 2.0.223）：
@@ -4545,6 +4573,18 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
       stick±45°/137/138选择。测试新增常量/旧条件不存在/新条件断言；ABI(2,0,222)、
       启动 riseLance Unbound build 2.0.222 loaded；build/test/reloc PASS；NRO 552,960
       / 17108a48c44269969e91eba4face638f1d8b634e65e88d2795bcd8a2bf48c2ec；ARC未改。
+   · 2.0.225 垫步消耗翻倍 + 正式版静默日志：
+      用户实机确认2.0.224「基本好了」，但垫步感觉仍是原版一半，要求翻倍并在正式版
+      不再输出log，且以后需要改时才重新开日志。①stamina_instant(hop)由-80改为-160，
+      锁耐逻辑继续覆盖；满600约3.75次。②style.c新增LANCE_VERBOSE_LOGS默认0，
+      forge_log在默认构建展开为if(0)调用，-O2删除调用/格式串；build_lance.py新增
+      --logs(-DLANCE_VERBOSE_LOGS=1)用于以后调试。正式NRO 520,192字节（原552,960），
+      二进制中[rise-lance]/hop stamina cost/field history/charge jump chain等日志串
+      全部不存在；模块id zrguard225；正式版不再有启动日志行（有意，不是未加载）。
+      测试在无日志NRO通过；test_controls对forge_log导入槽的3处stub允许缺省；
+      新增-160/旧-80不存在/日志宏/--logs开关断言。ABI2.0.225；build/test/reloc PASS
+      （jump=14，87写入）；NRO 520,192 / dcad5f27c4c70bc8a317b6cd68caf61d135ba953598b0277ec9f6b36428dba17；
+      ARC未改。2.0.224全部保留。
    · 2.0.224 垫步锁耐 + 力量防御转向接循环无混合 + 原地被挡的垫步也能触发高台阶：
       用户附log147(build2.0.223)反馈力量防御转向动画完仍抽动、垫步一扣耐就回复
       导致可以一直跳。①新增hop_stamina_cap/live：begin_move_at扣80后记录上限，
@@ -9016,9 +9056,9 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 NRO：
   大小 552960 字节
-  module id: MHGU.Lance.P13.zrguard224
-  onLoad: Forge 2.0.224，插件名「riseLance: Unbound Edition」
-  SHA-256: a33a97d495cc1712494f6c04eb80cf350847564675a350e639206cbea415fa96
+  module id: MHGU.Lance.P13.zrguard225
+  onLoad: Forge 2.0.225，插件名「riseLance: Unbound Edition」
+  SHA-256: dcad5f27c4c70bc8a317b6cd68caf61d135ba953598b0277ec9f6b36428dba17
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节

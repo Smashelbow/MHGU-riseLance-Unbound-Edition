@@ -1678,11 +1678,12 @@ static void stamina_instant(Word actor, float amount)
     ((SpendStamina)(uintptr_t)(base + 0x2a3e50))(actor, 1, amount);
 }
 
-/* 2.0.224: the game's natural stamina recovery refills a large part of the
- * hop's 80-point cost while the custom hop clip is still playing (log147:
+/* 2.0.224: the game's natural stamina recovery refilled a large part of the
+ * hop's cost while the custom hop clip was still playing (log147 then:
  * 600->520, then 582 before the very next hop).  A native dodge does not
  * recover stamina during the roll, so pin the post-cost value until ground
- * clears.  Recovery resumes normally once the hop ends. */
+ * clears.  Recovery resumes normally once the hop ends.  2.0.225 doubles
+ * the cost to 160; the same cap covers it. */
 static void hold_hop_stamina(Word actor)
 {
     if (!ground.hop_stamina_cap_live || !is_hop(ground.move)) return;
@@ -1774,12 +1775,10 @@ static bool begin_move_at(Word actor, enum Move move, unsigned count, unsigned b
     if (is_hop(move)) {
         call(0x2a6844, actor, 0, 0, 0);
         float hop_stamina_before = FIELD(float, actor, STAMINA);
-        /* Native GU evasion costs 20 displayed stamina.  The observed 600
-         * stamina field is the 150-display maximum at 4 internal units per
-         * point, so 20 displayed = 80 internal.  Unlike the old per-second
-         * call this removes 80 from a full 600 (~7.5 hops), a meaningful
-         * dodge budget rather than effectively free stamina. */
-        stamina_instant(actor, -80.f);
+        /* 2.0.225: after 2.0.224's recovery lock, the user judged the 80
+         * point cost to be about half the native evade cost.  Double it to
+         * 160 per hop, still through the native immediate-cost entry. */
+        stamina_instant(actor, -160.f);
         ground.hop_stamina_cap = FIELD(float, actor, STAMINA);
         ground.hop_stamina_cap_live = true;
         forge_log(1, "[rise-lance] hop stamina cost: move=%u before=%.1f after=%.1f",

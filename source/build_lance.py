@@ -47,7 +47,7 @@ def elf_to_nro(elf: bytes) -> bytes:
     writable_size = segments[-1][3]
     bss_size = page_aligned(writable_size) - locations[-1]
     struct.pack_into("<4sIII6III", image, 0x10, b"NRO0", 0, len(image), 0, *locations, bss_size, 0)
-    image[0x40:0x60] = b"MHGU.Lance.P13.zrguard224".ljust(32, b"\0")
+    image[0x40:0x60] = b"MHGU.Lance.P13.zrguard225".ljust(32, b"\0")
     return bytes(image)
 
 
@@ -57,8 +57,11 @@ def build() -> None:
     obj_c = BUILD / "style.o"
     obj_s = BUILD / "nro_start.o"
     common = ["--target=arm-freestanding-eabi", "-mcpu=cortex_a57", "-marm"]
+    verbose_logs = "--logs" in sys.argv[1:]
+    log_flags = ["-DLANCE_VERBOSE_LOGS=1"] if verbose_logs else []
     subprocess.run([
         zig, "cc", *common, "-mfpu=neon", "-mfloat-abi=softfp",
+        *log_flags,
         "-std=c11", "-O2", "-fPIC", "-ffreestanding", "-fno-math-errno", "-fno-builtin",
         "-fno-tree-vectorize", "-fno-tree-slp-vectorize",
         "-fno-stack-protector", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
@@ -76,7 +79,8 @@ def build() -> None:
         str(obj_s), str(obj_c), "-o", str(ELF),
     ], check=True)
     OUTPUT.write_bytes(elf_to_nro(ELF.read_bytes()))
-    print(f"wrote {OUTPUT} ({OUTPUT.stat().st_size} bytes)")
+    mode = "verbose logs" if verbose_logs else "release logs off"
+    print(f"wrote {OUTPUT} ({OUTPUT.stat().st_size} bytes, {mode})")
 
 
 if __name__ == "__main__":

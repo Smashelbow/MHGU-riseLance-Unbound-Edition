@@ -8,6 +8,17 @@ typedef struct { void *target, *detour, *original, *context; void **cell; bool h
 extern Word forge_mem_getMainTextAddr(void);
 extern Hook forge_hook_create(void *, void *, void **);
 extern void forge_log(int, const char *, ...);
+/* 2.0.225: formal builds compile the mod's own diagnostic logging out.
+ * Use `build_lance.py --logs` (-DLANCE_VERBOSE_LOGS=1) when a change needs
+ * field logs; the default is the quiet formal build.  The constant-false
+ * branch keeps all argument variables "used" for -Werror while -O2 removes
+ * the dead calls and their string literals from the NRO. */
+#ifndef LANCE_VERBOSE_LOGS
+#define LANCE_VERBOSE_LOGS 0
+#endif
+#if !LANCE_VERBOSE_LOGS
+#define forge_log(...) do { if (LANCE_VERBOSE_LOGS) forge_log(__VA_ARGS__); } while (0)
+#endif
 extern bool forge_fs_mountSaveData(void);
 extern void forge_fs_unmountSaveData(void);
 extern void *fopen(const char *, const char *);
@@ -638,7 +649,7 @@ EXPORT void forge_onLoad(PluginInitParam *params)
 {
     params->major = 2;
     params->minor = 0;
-    params->patch = 224;
+    params->patch = 225;
 const char plugin_name[] = "riseLance: Unbound Edition";
     for (unsigned i = 0; i < sizeof(plugin_name); ++i) params->name[i] = plugin_name[i];
 }
@@ -646,7 +657,7 @@ const char plugin_name[] = "riseLance: Unbound Edition";
 EXPORT void forge_onInit(void)
 {
     base = forge_mem_getMainTextAddr();
-        forge_log(1, "[rise-lance] riseLance Unbound build 2.0.224 loaded: base=0x%08x", base);
+        forge_log(1, "[rise-lance] riseLance Unbound build 2.0.225 loaded: base=0x%08x", base);
 }
 
 static void install(void)

@@ -134,8 +134,13 @@ def call_read_input(held: int, pressed: int, guard: int, directed: bool,
     log_stub = 0x301000
     mu.mem_map(log_stub, 0x1000)
     mu.mem_write(log_stub, b"\x1e\xff\x2f\xe1")
-    mu.mem_write(elf_import_slot(ELF.read_bytes(), "forge_log"),
-                 struct.pack("<I", log_stub))
+    try:
+        mu.mem_write(elf_import_slot(ELF.read_bytes(), "forge_log"),
+                     struct.pack("<I", log_stub))
+    except ValueError:
+        # Formal builds compile all forge_log calls out, so the import may
+        # legitimately be absent.  The tests still exercise the same code.
+        pass
     for register, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3),
                                (held, pressed, guard, int(directed))):
         mu.reg_write(register, value)
@@ -199,8 +204,11 @@ def run_quest_input(case: dict) -> tuple[int, dict, list[int]]:
     mu.mem_write(original, b"\x1e\xff\x2f\xe1")
     log_stub = original + 0x400
     mu.mem_write(log_stub, b"\x1e\xff\x2f\xe1")
-    mu.mem_write(elf_import_slot(ELF.read_bytes(), "forge_log"),
-                 struct.pack("<I", log_stub))
+    try:
+        mu.mem_write(elf_import_slot(ELF.read_bytes(), "forge_log"),
+                     struct.pack("<I", log_stub))
+    except ValueError:
+        pass
     mu.mem_write(pad_pointer, struct.pack("<I", pad))
     mu.mem_write(pad + 0x6B98, struct.pack("<5I", *original_buttons))
     vtable = base + (0x174B4F0 if case.get("lance", True) else 0x174CF64)
@@ -274,7 +282,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 224), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 225), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -418,8 +426,11 @@ def test_chord_edge_tracking() -> None:
     # empty bx-lr stub instead of the unresolved host GOT slot.
     log_stub = original + 0x400
     mu.mem_write(log_stub, b"\x1e\xff\x2f\xe1")
-    mu.mem_write(elf_import_slot(ELF.read_bytes(), "forge_log"),
-                 struct.pack("<I", log_stub))
+    try:
+        mu.mem_write(elf_import_slot(ELF.read_bytes(), "forge_log"),
+                     struct.pack("<I", log_stub))
+    except ValueError:
+        pass
     mu.mem_write(actor, struct.pack("<I", base + 0x174B4F0))
     mu.mem_write(actor + 0x13CC, bytes([1]))
     mu.mem_write(actor + 0x2506, struct.pack("<H", 1))
@@ -1133,7 +1144,8 @@ def main() -> int:
     assert "static void stamina_instant(Word actor, float amount)" in ground
     assert "((SpendStamina)(uintptr_t)(base + 0x2a3e50))(actor, 1, amount);" in ground
     assert "stamina(actor, -12.5f);" not in ground
-    assert "stamina_instant(actor, -80.f);" in ground
+    assert "stamina_instant(actor, -160.f);" in ground
+    assert "stamina_instant(actor, -80.f);" not in ground
     assert "hop stamina cost: move=%u before=%.1f after=%.1f" in ground
     assert "float hop_stamina_cap;" in ground
     assert "bool hop_stamina_cap_live;" in ground
@@ -1175,7 +1187,12 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.224 loaded" in style
+    assert "riseLance Unbound build 2.0.225 loaded" in style
+    assert "#define LANCE_VERBOSE_LOGS 0" in style
+    assert "#define forge_log(...) do { if (LANCE_VERBOSE_LOGS) forge_log(__VA_ARGS__); } while (0)" in style
+    build_script = (ROOT / "build_lance.py").read_text(encoding="utf-8")
+    assert 'verbose_logs = "--logs" in sys.argv[1:]' in build_script
+    assert '"-DLANCE_VERBOSE_LOGS=1"' in build_script
     assert "if (bound_actor && ground.hop_stamina_cap_live) hold_hop_stamina(bound_actor);" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
