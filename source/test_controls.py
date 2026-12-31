@@ -274,7 +274,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 219), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 220), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -704,12 +704,18 @@ def main() -> int:
     assert "charge jump late attack: heading=%u action=%u motion=0x%x frame=%.1f" in ground
     assert "charge jump landing: attack -> no extra landing thrust frame=%.1f" in ground
     assert "static bool charge_jump_landing_follow(Word actor, enum Input input," in ground
-    assert "if (input != INPUT_TACKLE && input != INPUT_STEP) return false;" in ground
+    assert "if (input != INPUT_TACKLE && input != INPUT_STEP) return false;" not in ground
     assert "charge jump landing follow: input=%u frame=%.1f action=%u motion=0x%x" in ground
-    assert "if (charge_jump_follow != INPUT_TACKLE &&" in ground
+    assert "if (charge_jump_follow != INPUT_TACKLE &&" not in ground
     assert "charge_jump_landing_follow(actor, charge_jump_follow," in ground
     assert "LAND_THRUST_FOLLOW_FRAME = 32," in ground
-    assert "if (input == INPUT_TACKLE && frame < (float)LAND_THRUST_FOLLOW_FRAME)" in ground
+    assert "if (input == WAIT) return false;" in ground
+    assert "if (frame < (float)LAND_THRUST_FOLLOW_FRAME) return false;" in ground
+    assert "if (follow != WAIT) {" in ground
+    assert "if (charge_jump_follow != WAIT) {" in ground
+    assert "if (charge_jump_follow == INPUT_TACKLE ||" not in ground
+    assert "if (charge_jump_follow != INPUT_TACKLE &&" not in ground
+    assert "if (input == INPUT_TACKLE && frame < (float)LAND_THRUST_FOLLOW_FRAME)" not in ground
     assert "static Word charge_jump_mute_sound_actor;" in ground
     assert "static uint8_t charge_jump_mute_sound_ttl;" in ground
     assert "charge_jump_mute_sound_ttl = 90;" in ground
@@ -1134,7 +1140,7 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.219 loaded" in style
+    assert "riseLance Unbound build 2.0.220 loaded" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style

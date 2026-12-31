@@ -314,10 +314,10 @@ static bool charge_jump_landing_done;
  * attacked aerial charge-jump landing; the action itself remains native. */
 static Word charge_jump_mute_sound_actor;
 static uint8_t charge_jump_mute_sound_ttl;
-/* 2.0.114/216: follow-up inputs pressed during the aerial finisher's
- * hitstop (0x596/0x595) are remembered here.  2.0.206 removed the automatic
- * LAND_THRUST carry; 2.0.216 consumes only shield tackle / guard dash after
- * the aerial landing. */
+    /* 2.0.114/220: every follow-up input pressed during the aerial finisher's
+     * hitstop/landing (0x596/0x595) is remembered here.  2.0.206 removed the
+     * automatic LAND_THRUST carry; 2.0.220 consumes any queued action uniformly
+     * at LAND_THRUST_FOLLOW_FRAME after touchdown. */
 static enum Input charge_jump_follow;
 static uint16_t charge_jump_follow_direction;
 static bool charge_jump_follow_directed;
@@ -4305,9 +4305,10 @@ static void steer_charge_jump(Word actor)
          * the landing clip (0x595).  Hitstop freezes the motion frame at the
          * impact, so waiting for LAND_THRUST's own window loses an early
          * press.  Frame 0-13 are skipped so the X/A press that started this
-         * chain is not queued.  After landing only INPUT_TACKLE/INPUT_STEP
-         * are consumed (2.0.216); mashed X/A are still discarded at the
-         * landing event so they cannot cause another ground thrust. */
+         * chain is not queued.  2.0.220: every input read_input can return
+         * (attacks, hop/evade, guard, shield tackle, levelling step, human
+         * cart, sweep, sheathe, ...) is a landing follow; there is no
+         * TACKLE/STEP-only whitelist and no early clearing at touchdown. */
         if (motion == 0x595 ||
             (motion == 0x596 && FIELD(float, actor, MOTION_FRAME) >= 14.f)) {
             if (!menu_owns_input() && !(held_buttons & HUNTER_ZL)) {
@@ -4316,7 +4317,7 @@ static void steer_charge_jump(Word actor)
                 mask_zr_synthetic_faces(&follow_held, &follow_pressed);
                 enum Input follow = read_input(follow_held, follow_pressed,
                                                guard_button(), stick(actor));
-                if (follow_attack_input(follow)) {
+                if (follow != WAIT) {
                     if (follow != charge_jump_follow)
                         forge_log(1, "[rise-lance] charge jump follow queued: input=%u motion=0x%x frame=%.1f",
                             (unsigned)follow, motion, FIELD(float, actor, MOTION_FRAME));
@@ -5178,14 +5179,12 @@ static bool charge_step(Word actor)
 static bool charge_jump_landing_follow(Word actor, enum Input input,
     uint16_t heading, bool directed, float frame)
 {
-    if (input != INPUT_TACKLE && input != INPUT_STEP) return false;
-    /* 2.0.217: the landing event at F12 is only the pre-input opening.  Do
-     * not consume a shield tackle there; execute it at LAND_THRUST's normal
-     * F32 follow node so the landing clip is not cut off almost immediately.
-     * Ordinary X/A follows do not use this helper, so their timing is
-     * unchanged. */
-    if (input == INPUT_TACKLE && frame < (float)LAND_THRUST_FOLLOW_FRAME)
-        return false;
+    if (input == WAIT) return false;
+    /* 2.0.220: LAND_THRUST's normal follow node is the single cancel timing
+     * for every landing follow (attacks, hop/evade, guard, shield tackle,
+     * levelling step, human cart, sweep, sheathe, ...).  The landing event at
+     * F12 only records the pre-input; nothing executes early. */
+    if (frame < (float)LAND_THRUST_FOLLOW_FRAME) return false;
     if (!preview_actor(actor) || !landed(actor) || menu_owns_input() ||
         (FIELD(uint16_t, actor, BUTTONS_HELD) & HUNTER_ZL)) return false;
     if (FIELD(uint16_t, actor, ACTION_GROUP) != 16 ||
@@ -5685,12 +5684,9 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
                  * not carry an in-air mashed X/A into another attack. */
                 forge_log(1, "[rise-lance] charge jump landing: attack -> no extra landing thrust frame=%.1f", frame);
                 charge_jump_attacked = false;
-                /* 2.0.216: keep shield tackle / guard dash through the
-                 * landing so a late press can still chain; mashed X/A and
-                 * other inputs are discarded here to preserve 2.0.206. */
-                if (charge_jump_follow != INPUT_TACKLE &&
-                    charge_jump_follow != INPUT_STEP)
-                    charge_jump_follow = WAIT;
+                /* 2.0.220: keep every queued follow through touchdown; all
+                 * inputs are consumed uniformly at LAND_THRUST_FOLLOW_FRAME
+                 * (32) below.  The automatic second LAND_THRUST stays gone. */
                 charge_jump_mute_sound_actor = actor;
                 charge_jump_mute_sound_ttl = 90;
             } else {
@@ -5701,17 +5697,16 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
                 charge_jump_follow = WAIT;
             }
         }
-        if (charge_jump_follow == INPUT_TACKLE ||
-            charge_jump_follow == INPUT_STEP) {
+        if (charge_jump_follow != WAIT) {
             if (charge_jump_landing_follow(actor, charge_jump_follow,
                     charge_jump_follow_direction, charge_jump_follow_directed,
                     frame)) {
                 charge_jump_follow = WAIT;
                 charge_jump_follow_direction = 0;
                 charge_jump_follow_directed = false;
-                /* The auto ground-thrust clip was replaced, so its deferred
-                 * weapon-sound mute must not silence the shield tackle/guard
-                 * dash that is starting instead. */
+                /* The auto ground-thrust clip was replaced by the chosen
+                 * landing follow, so its deferred weapon-sound mute must not
+                 * silence that follow. */
                 charge_jump_mute_sound_actor = 0;
                 charge_jump_mute_sound_ttl = 0;
                 return 0;

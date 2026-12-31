@@ -7,7 +7,31 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.219（2.0.218 全部内容 + 空精防结束阶段再次点按 ZR 可靠回到精防）。
+2.0.220（2.0.219 全部内容 + 腾空刺落地后续统一成可接任何动作、统一 F32 节点）。
+
+本版为 2.0.220（腾空刺落地后续“可接任何动作”，统一预输入/取消节点）：
+- 用户反馈：「空刺落地后只能接普攻和我们加的盾撞和冲刺步，估计原版就是这样，需要
+  处理成可接任何动作。我试了垫步打不出来。感觉像预输入太晚。冲刺步的取消时机也跟
+  盾撞不一样，很早。需要先按照原则处理，就是可接任何动作，先统一预输入和取消时机」。
+①空刺落地后续统一接口（ground.inc）：
+  * 0x596 空中突刺 F14 起、0x595 落地全段用 read_input 读取后续；2.0.220 不再用
+    follow_attack_input 白名单，read_input 能识别的后续全部进入 charge_jump_follow：
+    普攻(MID/HIGH)、横扫、防御、防御刺、反击、垫步(B/INPUT_EVADE)、盾撞(TACKLE)、
+    冲刺步(INPUT_STEP)、人车(SHIELD_RUN/DASH)、收刀(Y/INPUT_SHEATHE)等。
+  * 落地事件 F12 不再清掉队列：攻击型落地只设置 charge_jump_landing_done、关闭
+    charge_jump_attacked、置自动地面刺音效静音；纯跳无攻击分支仍清空并回冲刺循环。
+  * 所有缓冲输入统一在 LAND_THRUST_FOLLOW_FRAME=32 调用
+    charge_jump_landing_follow；不再有 TACKLE/STEP 白名单，也不再有盾撞 F32、
+    冲刺步/其它 F12 的分裂。F12 只作为落地/缓冲标记。
+  * 预输入窗口仍为 0x596 F14 起及 0x595 全段（0x596 F0~F13 跳过，避免把启动空中
+    突刺的 X/A 边缘误当后续）。F32 早于原生 F36/F41 自动 MID 请求；成功接续时
+    return 0 压掉自动 MID 并清静音标记；没有后续输入时仍让原生落地接普攻。
+  * 保留 2.0.206“不自动恢复第二段 LAND_THRUST”、2.0.207 音效静音 hook，以及
+    2.0.219 空精防重防、2.0.218 后垫步离缘位移、2.0.217 全部内容。
+- 2.0.220 测试/哈希：ABI(2,0,220)、启动 `riseLance Unbound build 2.0.220 loaded`；
+  build/test/reloc PASS（relative=73 absolute=0 global=0 jump=15，88处写入）。
+  NRO 552,960 字节，SHA-256
+  `03df41cb8e8438e46161f219ce4a85a9237d20f25b7db6eea4c2f998fe754788`；ARC未改。
 
 本版为 2.0.219（空精防后再次点按 ZR 仍出精防，不落入举盾移动）：
 - 用户反馈：附 `Downloadslog(143).txt` 最后部分——「空精防快结束时，再次点按zr打算
@@ -4368,6 +4392,19 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
      - 待用户实机确认：人车终结刺主段第28帧即可预输入（`charge finish queued`），
        第44帧 `charge finish follow` 取消后摇；盾牌冲锋 A 突刺后续第36帧
        接收、第66帧取消，推杆移动取消第86帧；应比旧版稍跟手。
+   · 2.0.220 腾空刺落地后续统一“可接任何动作”+统一预输入/取消节点：
+      用户反馈空刺落地后只能接普攻和2.0.216加的盾撞/冲刺步，垫步打不出来，感觉
+      预输入太晚；冲刺步取消时机与盾撞不同、很早，要求按“可接任何动作”原则统一。
+      2.0.220 steer_charge_jump 的0x596 F14起/0x595全段recording改为follow!=WAIT
+      （read_input所有动作，不再follow_attack_input白名单）；落地F12不再清队列，
+      F12只做landing_done/静音；charge_jump_landing_follow去掉TACKLE/STEP白名单，
+      所有输入统一到 LAND_THRUST_FOLLOW_FRAME=32 执行；成功则清队列/静音并return0
+      压掉原生自动MID。0x596 F0~13仍跳过防启动X/A误入；纯跳无攻击仍清队列回冲刺
+      循环；保留不自动第二段LAND_THRUST/207静音hook/2.0.219空精防/2.0.218后垫步。
+      测试新增全输入recording、无TACKLE/STEP门、统一F32、F12不清队列等断言；
+      ABI(2,0,220)、启动 riseLance Unbound build 2.0.220 loaded；build/test/reloc
+      PASS；NRO 552,960 / 03df41cb8e8438e46161f219ce4a85a9237d20f25b7db6eea4c2f998fe754788；
+      ARC未改。
    · 2.0.219 空精防再点ZR可靠回精防：
       log143最后部分：用户空精防快结束时再次点ZR想再出精防，结果进入举盾可移动
       （随后更正“举盾可移动，打错字”）。log显示15次whiff precise guard -> guard
@@ -8776,9 +8813,9 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 NRO：
   大小 552960 字节
-  module id: MHGU.Lance.P13.zrguard219
-  onLoad: Forge 2.0.219，插件名「riseLance: Unbound Edition」
-  SHA-256: 2b801c1b6e1f5ad1013a462c18bc35d8e041be9fa548e3d11aca381b183ef209
+  module id: MHGU.Lance.P13.zrguard220
+  onLoad: Forge 2.0.220，插件名「riseLance: Unbound Edition」
+  SHA-256: 03df41cb8e8438e46161f219ce4a85a9237d20f25b7db6eea4c2f998fe754788
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节
