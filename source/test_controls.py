@@ -274,7 +274,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 223), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 224), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -1039,6 +1039,8 @@ def main() -> int:
     assert "pivot && motion_ended(actor, frame, motion->end)" not in ground
     assert "power_pivot_elapsed += FIELD(float, actor, 28);" in ground
     assert "power_pivot_actor = actor;" in ground
+    assert "2.0.224: Rise POWER_LEFT/RIGHT ends with Root rotated +45" in ground
+    assert "if (!begin_move_at(actor, POWER_LOOP, 0, 0, 0.f)) {" in ground
     assert "sweep charge full" in ground
     assert "forge_log(1, \"[rise-lance] sweep charge full: frame=%.1f\", frame);" in ground
     assert "POSE(JUST,           30, 15, GUARD_OPENING)" in ground
@@ -1133,6 +1135,14 @@ def main() -> int:
     assert "stamina(actor, -12.5f);" not in ground
     assert "stamina_instant(actor, -80.f);" in ground
     assert "hop stamina cost: move=%u before=%.1f after=%.1f" in ground
+    assert "float hop_stamina_cap;" in ground
+    assert "bool hop_stamina_cap_live;" in ground
+    assert "static void hold_hop_stamina(Word actor)" in ground
+    assert "if (ground.hop_stamina_cap_live) hold_hop_stamina(actor);" in ground
+    assert "ground.hop_stamina_cap = FIELD(float, actor, STAMINA);" in ground
+    assert "ground.hop_stamina_cap_live = true;" in ground
+    assert "ground.hop_stamina_cap_live = false;" in ground
+    assert "if (current > ground.hop_stamina_cap)" in ground
     assert "unsigned book_chord = HUNTER_ZL | HUNTER_X | HUNTER_A;" in ground
     assert "book_switch_pending = true;" in ground
     assert "active_book = book_switch_target & 1u;" in ground
@@ -1165,7 +1175,8 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.223 loaded" in style
+    assert "riseLance Unbound build 2.0.224 loaded" in style
+    assert "if (bound_actor && ground.hop_stamina_cap_live) hold_hop_stamina(bound_actor);" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style
@@ -1517,7 +1528,11 @@ def main() -> int:
     assert "static bool probe_upper_surface_ahead" not in ground
     assert "ground.step_direction = step_move_facing(actor);" in ground
     assert "float travel2 = dx * dx + dz * dz;" in ground
-    assert "if (forward > 1.5f || travel2 > 2.25f) ground.step_armed = true;" in ground
+    assert "if (forward > 1.5f || travel2 > 2.25f ||" in ground
+    assert "2.0.224: log146's last hops were blocked in place" in ground
+    assert "(is_hop(ground.move) &&" in ground
+    assert "step_frame >= (float)HOP_STEP_CLIMB_ARM_FRAME))" in ground
+    assert "ground.step_armed = true;" in ground
     assert "2.0.173: log111's first forward hop was already against the" in ground
     assert "float slow_limit = ground.step_peak * .2f;" in ground
     assert "if (slow_limit < 1.5f) slow_limit = 1.5f;" in ground

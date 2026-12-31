@@ -7,7 +7,51 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.223（2.0.222 全部内容 + 空中人车持续判定、垫步/力量防御耐力消耗修正）。
+2.0.224（2.0.223 全部内容 + 垫步期间锁耐、力量防御转向接循环无混合、原地被挡的垫步也能触发高台阶）。
+
+本版为 2.0.224（垫步锁耐 + 力量防御转向收尾 + 原地被挡垫步的上台阶）：
+- 用户反馈并附 `Downloadslog(147).txt`（170,486 字节，build 2.0.223）：
+  「力量防御消耗终于不算无限耐力了，至于跟崛起比如何先不管。力量防御转身动画完
+  依然有抽动。垫步消耗跟原生不一样，好像消耗少而且原生垫步期间不会恢复耐力，
+  这个垫步会一消耗马上开始回复，实则相当于可以一直跳很多很多次」。
+  上一条消息另附 `Downloadslog(146).txt`：「再看看这个上楼失败」。
+- ① 垫步期间不再回耐（log147）：每次垫步扣80后，游戏自然恢复会在垫步动画未完时
+  回掉18~66点（L485/489 600→520 后下一次又是600；L921/923/925 连按时
+  600→520、582→502、564→484），所以实际消耗远小于80。
+  * 新增 ground.hop_stamina_cap/hop_stamina_cap_live；begin_move_at 在
+    stamina_instant(-80) 后记录扣后的耐力上限。
+  * hold_hop_stamina() 在 update_ground 开头以及 style.c forge_onUpdate 的
+    每帧记录前把当前耐力钳回该上限（若原生扣得更低则同步降低上限），
+    clear_ground/hop结束时清除锁，之后恢复正常恢复。仍保留2.0.223的原生即时
+    扣耐入口，不绕过技能减免。
+- ② 力量防御转向结束的抽动（log147）：log显示 0x5f1(LOOP) 与 0x5b1/0x5b2
+  (±45°转向)按帧0进入，转向已能完整播放（2.0.217），剩余抽动发生在转向接回
+  LOOP的瞬间。
+  * 解析 Rise 原动作数据：POWER_LEFT(110)/POWER_RIGHT(111) 55帧末与
+    POWER_LOOP(108)第0帧相比，除 Root 正好差45°外，其余78根骨骼旋转差最大
+    0.07°、位移全部为0；即转向片段末帧的身体姿态已与循环首帧重合，只差朝向。
+  * 2.0.224 在转向结束时照旧 face(朝向±45°)，但接回 POWER_LOOP 改用
+    begin_move_at(actor,POWER_LOOP,0,0,0.f) 无混合直接切。旧的12帧交叉淡化会
+    在已+45°的新朝向下再使用旧片段Root的+45°，产生45°缓慢拧回的抽动。
+  * POWER_START→POWER_LOOP 仍走原advance_move，未改启动/持续转向速度。
+- ③ 原地被台阶挡住的垫步没有触发上楼（log146）：
+  * log146前4次 high step ahead(F11~F15)→native137 实际都接到了上层
+    （落点y约476~484）；之后的 terrain drop 时 target 与攀爬方向相反，从日志
+    看是反向离开/下来重测，不是137没启动。
+  * 真正没触发的是最后 L921/923/925 连续几次垫步：field history 显示每帧总位移
+    始终只有0.00~1.17（前向甚至接近0），既低于 forward>1.5，也低于
+    travel2>2.25（单帧总位移>1.5），所以 step_armed 从未打开，高台阶探测
+    根本没运行；直到垫步结束回到 state2/0 走路，L929原版才发 req=1/137。
+  * 2.0.224 把武装条件改为
+    `forward>1.5 || travel2>2.25 || (is_hop && step_frame>=HOP_STEP_CLIMB_ARM_FRAME)`：
+    垫步到F10即使完全没位移也打开探测；真正顶住高台阶时F10/F11仍满足
+    forward<slow_limit（F11累计第2个慢帧）→高台阶→原版137。
+  * 正常加速的垫步在F10 forward约10、不会触发；前/后/侧/盾撞范围、高度
+    50~260、距离16~160、stick±45°、137/138选择均未改。原地被挡的连按垫步
+    不会再等到走路才上去。
+- 测试/哈希：ABI(2,0,224)、启动 riseLance Unbound build 2.0.224 loaded；
+  build/test/reloc PASS；NRO 552,960字节，SHA-256
+  `a33a97d495cc1712494f6c04eb80cf350847564675a350e639206cbea415fa96`；ARC未改。
 
 本版为 2.0.223（空中人车持续攻击判定 + 垫步/力量防御耐力）：
 - 用户反馈：
@@ -4501,6 +4545,23 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
       stick±45°/137/138选择。测试新增常量/旧条件不存在/新条件断言；ABI(2,0,222)、
       启动 riseLance Unbound build 2.0.222 loaded；build/test/reloc PASS；NRO 552,960
       / 17108a48c44269969e91eba4face638f1d8b634e65e88d2795bcd8a2bf48c2ec；ARC未改。
+   · 2.0.224 垫步锁耐 + 力量防御转向接循环无混合 + 原地被挡的垫步也能触发高台阶：
+      用户附log147(build2.0.223)反馈力量防御转向动画完仍抽动、垫步一扣耐就回复
+      导致可以一直跳。①新增hop_stamina_cap/live：begin_move_at扣80后记录上限，
+      hold_hop_stamina在update_ground开头与style forge_onUpdate每帧记录前钳回，
+      clear_ground解除；log147的600→520后立刻回582、多次连按净消耗仅18左右，
+      现在垫步期间不回复。②解析Rise POWER_LEFT/RIGHT(55帧)与POWER_LOOP第0帧：
+      除Root差45°外其余78骨旋转≤0.07°、位移全0；2.0.224转向结束face±45°后
+      改用begin_move_at(POWER_LOOP,0,0,0.f)无混合直接切，不再让12帧淡化把旧
+      Root45°叠到新朝向上；POWER_START接LOOP不改。③log146前4次高台阶137
+      实际都到了上层y约476~484，之后terrain drop目标与攀爬反向，是反向离开
+      重测；真正失败是最后L921/923/925原地被挡的连按垫步：单帧总位移0~1.17
+      既不到forward1.5也不到travel2>2.25，step_armed从未打开，直到走路L929才
+      原版137。2.0.224武装条件增加(is_hop && step_frame>=HOP_STEP_CLIMB_ARM_FRAME)，
+      F10无位移也探测，F11慢帧累计2触发原版137。范围/高度/距离/摇杆±45°不变。
+      测试新增锁耐字段/helper/两处调用、无混合POWER_LOOP入口、F10武装断言；
+      ABI(2,0,224)、启动2.0.224；build/test/reloc PASS；NRO 552,960
+      / a33a97d495cc1712494f6c04eb80cf350847564675a350e639206cbea415fa96；ARC未改。
    · 2.0.223 空中人车持续攻击判定 + 垫步/力量防御耐力：
       用户反馈「人车过程中…跳起来后没有了攻击判定，只能打空中刺击…崛起空中也像
       在地面一样一直冲一直有攻击判定。垫步的耐力消耗小到等效于无限耐力…力量防御
@@ -8955,9 +9016,9 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 NRO：
   大小 552960 字节
-  module id: MHGU.Lance.P13.zrguard223
-  onLoad: Forge 2.0.223，插件名「riseLance: Unbound Edition」
-  SHA-256: 96d72f5c2552cebafcc19c067c77d18e2a8fcfde8a42365427b52b62f369145a
+  module id: MHGU.Lance.P13.zrguard224
+  onLoad: Forge 2.0.224，插件名「riseLance: Unbound Edition」
+  SHA-256: a33a97d495cc1712494f6c04eb80cf350847564675a350e639206cbea415fa96
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节

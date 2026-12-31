@@ -378,6 +378,8 @@ static struct {
     float sky_origin, sweep_charge;
     uint16_t spiral_to;
     uint16_t hop_heading;
+    float hop_stamina_cap;
+    bool hop_stamina_cap_live;
     uint16_t step_direction;
     float step_x, step_z, step_frame, step_forward, step_peak;
     uint8_t step_slow;
@@ -1658,6 +1660,7 @@ static void clear_ground(Word actor)
     if (in_carrier(actor)) FIELD(Word, actor, ACTION_FLAGS) &= ~(GUARD_FLAG | ARMOR_FLAG);
     ground.actor = 0;
     ground.move = NONE;
+    ground.hop_stamina_cap_live = false;
 }
 
 static void stamina(Word actor, float amount)
@@ -1673,6 +1676,21 @@ static void stamina(Word actor, float amount)
 static void stamina_instant(Word actor, float amount)
 {
     ((SpendStamina)(uintptr_t)(base + 0x2a3e50))(actor, 1, amount);
+}
+
+/* 2.0.224: the game's natural stamina recovery refills a large part of the
+ * hop's 80-point cost while the custom hop clip is still playing (log147:
+ * 600->520, then 582 before the very next hop).  A native dodge does not
+ * recover stamina during the roll, so pin the post-cost value until ground
+ * clears.  Recovery resumes normally once the hop ends. */
+static void hold_hop_stamina(Word actor)
+{
+    if (!ground.hop_stamina_cap_live || !is_hop(ground.move)) return;
+    float current = FIELD(float, actor, STAMINA);
+    if (current > ground.hop_stamina_cap)
+        FIELD(float, actor, STAMINA) = ground.hop_stamina_cap;
+    else
+        ground.hop_stamina_cap = current;
 }
 
 static bool play_lance_motion(Word actor, unsigned slot, float start, float speed, unsigned blend)
@@ -1762,6 +1780,8 @@ static bool begin_move_at(Word actor, enum Move move, unsigned count, unsigned b
          * call this removes 80 from a full 600 (~7.5 hops), a meaningful
          * dodge budget rather than effectively free stamina. */
         stamina_instant(actor, -80.f);
+        ground.hop_stamina_cap = FIELD(float, actor, STAMINA);
+        ground.hop_stamina_cap_live = true;
         forge_log(1, "[rise-lance] hop stamina cost: move=%u before=%.1f after=%.1f",
             (unsigned)move, (double)hop_stamina_before,
             (double)FIELD(float, actor, STAMINA));
@@ -3386,6 +3406,7 @@ static void swap_extra_update(float dt)
 static void update_ground(Word actor)
 {
     enum Move move = ground.move;
+    if (ground.hop_stamina_cap_live) hold_hop_stamina(actor);
     if (move != SHIELD_RUN) shield_charge_steer_logged = false;
     const struct Motion *motion = &ground_motions[move];
     float frame = FIELD(float, actor, MOTION_FRAME);
@@ -3873,7 +3894,17 @@ static void update_ground(Word actor)
                 power_pivot_actor = 0;
                 power_pivot_elapsed = 0.f;
                 face(actor, FIELD(uint16_t, actor, HEADING) + (move == POWER_LEFT ? 8192 : -8192));
-                advance_move(actor, POWER_LOOP, 0);
+                /* 2.0.224: Rise POWER_LEFT/RIGHT ends with Root rotated +45
+                 * degrees; every other rotation matches POWER_LOOP frame 0
+                 * within 0.07 degrees and all positions are identical.  We
+                 * already applied the +45 degree facing, so a normal
+                 * 12-frame crossfade would re-apply the old Root +45 on top
+                 * of the new heading and visibly unwind it.  Switch with no
+                 * blend, exactly like the swap-evade turn fix. */
+                if (!begin_move_at(actor, POWER_LOOP, 0, 0, 0.f)) {
+                    if (ground_active(actor)) clear_ground(actor);
+                    native_action(actor, 1, 0, 0);
+                }
             }
         } else if (move == POWER_LOOP && !menu && stick(actor)) {
             int delta = (int16_t)(input_direction(actor) - FIELD(uint16_t, actor, HEADING));
@@ -5512,7 +5543,15 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
              * meaningful total horizontal travel as well; the slow-forward
              * test and the real 50..260 ledge probe still decide whether
              * this is a step, and an open-ground hop still behaves as before. */
-            if (forward > 1.5f || travel2 > 2.25f) ground.step_armed = true;
+            /* 2.0.224: log146's last hops were blocked in place: every frame
+             * moved less than the old 1.5 travel-arm threshold, so the step
+             * probe never ran and only walking-up after the hop requested
+             * native 137.  For a hop, arm at the same F10 node used by the
+             * slow-frame gate even when the hunter cannot move at all. */
+            if (forward > 1.5f || travel2 > 2.25f ||
+                (is_hop(ground.move) &&
+                 step_frame >= (float)HOP_STEP_CLIMB_ARM_FRAME))
+                ground.step_armed = true;
             if (forward > ground.step_peak) ground.step_peak = forward;
             float slow_limit = ground.step_peak * .2f;
             if (slow_limit < 1.5f) slow_limit = 1.5f;

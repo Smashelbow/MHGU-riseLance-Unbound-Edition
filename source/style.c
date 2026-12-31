@@ -638,7 +638,7 @@ EXPORT void forge_onLoad(PluginInitParam *params)
 {
     params->major = 2;
     params->minor = 0;
-    params->patch = 223;
+    params->patch = 224;
 const char plugin_name[] = "riseLance: Unbound Edition";
     for (unsigned i = 0; i < sizeof(plugin_name); ++i) params->name[i] = plugin_name[i];
 }
@@ -646,7 +646,7 @@ const char plugin_name[] = "riseLance: Unbound Edition";
 EXPORT void forge_onInit(void)
 {
     base = forge_mem_getMainTextAddr();
-        forge_log(1, "[rise-lance] riseLance Unbound build 2.0.223 loaded: base=0x%08x", base);
+        forge_log(1, "[rise-lance] riseLance Unbound build 2.0.224 loaded: base=0x%08x", base);
 }
 
 static void install(void)
@@ -749,6 +749,7 @@ EXPORT void forge_onUpdate(float dt)
         install();
     }
     if (installed && ground_ready) {
+        if (bound_actor && ground.hop_stamina_cap_live) hold_hop_stamina(bound_actor);
         if (bound_actor) record_field_snapshot(bound_actor);
         if (guard_return_actor) {
             Word return_actor = guard_return_actor;
