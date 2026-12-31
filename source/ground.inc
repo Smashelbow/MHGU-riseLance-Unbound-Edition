@@ -87,6 +87,9 @@ enum {
     HOP_CHAIN_CANCEL_EARLY = 4,
     HOP_ATTACK_CANCEL_EARLY = 8,
     LEAP_CHARGE_PREINPUT_FRAME = 14,
+    /* 2.0.217: LAND_THRUST's normal follow node (and the frame at which the
+     * queued landing shield tackle is allowed to execute). */
+    LAND_THRUST_FOLLOW_FRAME = 32,
     /* 2.0.125: free-state walk turn is still damped (keeps the working
      * limited_direction integration), just 3x faster. */
     FREE_TURN_RATE_MULTIPLIER = 3,
@@ -419,6 +422,12 @@ static Word raw_input_held;
 static Word sheath_actor;
 static volatile bool sheath_wait, sheath_injected;
 static volatile bool power_end_entered, power_counter_follow, power_leap_follow;
+/* 2.0.217: the imported POWER_LEFT/RIGHT clip reports the engine's early
+ * "ended" status bit on its first frame.  Honour a wall-clock clip length
+ * instead, so Power Guard turning cannot flip LOOP -> pivot -> LOOP every
+ * frame. */
+static Word power_pivot_actor;
+static float power_pivot_elapsed;
 static volatile bool book_switch_seen;
 static volatile uint8_t book_switch_to;
 static volatile bool book_switch_pending;
@@ -710,6 +719,10 @@ static Word lance_quest_input(Word actor)
                     (unsigned)(FIELD(uint8_t, actor, DRAWN) & 1),
                     ground_active(actor) ? 1u : 0u,
                     ground_active(actor) ? (unsigned)ground.move : (unsigned)NONE);
+                /* Helpful when a synthetic ZL grace replay is mistaken for a
+                 * fresh chord: these are the raw and effective pad bits. */
+                forge_log(1, "[rise-lance] swap chord input: raw=0x%x held=0x%x pressed=0x%x",
+                    (unsigned)restore_held, (unsigned)held, (unsigned)pressed);
             }
         }
     }
@@ -760,6 +773,12 @@ static Word lance_quest_input(Word actor)
         if (chord_early_replay)
             forge_log(1, "[rise-lance] swap chord grace: released face replay=0x%x",
                 (unsigned)replay);
+        /* Replaying one face while the other face is still physically held
+         * can make the effective buffer look like a full ZL+X+A chord.  Mark
+         * that held chord as seen so the next hook call does not queue a
+         * spurious book swap (the reported no-input swap-evade twitch). */
+        if ((held & book_chord) == book_chord)
+            chord_previous = true;
     }
     unsigned state = FIELD(uint16_t, actor, ACTION_GROUP);
     unsigned action = FIELD(uint16_t, actor, ACTION_NO);
@@ -1365,8 +1384,10 @@ static bool probe_step_floor(Word actor, float *target, float *diff)
  * empty-air check use a direct near-floor test.  2.0.198 widened it to 130,
  * but 2.0.199/user says the backstep still floats when going down steps; the
  * requested downward threshold is 50.  A floor up to 50 below the feet now
- * counts as support; beyond that the backstep takes the natural fall branch. */
-static bool probe_floor_near(Word actor)
+ * counts as support; beyond that the backstep takes the natural fall branch.
+ * 2.0.217 also returns the current drop so a supported-but-hovering backstep
+ * can fall when the slope ahead keeps dropping. */
+static bool probe_floor_drop_near(Word actor, float *drop)
 {
     Word area = FIELD(uint8_t, actor, ROLL_AREA);
     float x = FIELD(float, actor, POSITION_X);
@@ -1376,8 +1397,16 @@ static bool probe_floor_near(Word actor)
     _Alignas(16) float lower[4] = {x, y - 50.f, z, 0.f};
     _Alignas(16) float upper[4] = {x, y + 30.f, z, 0.f};
     uint8_t found = 0;
-    floor_height(actor, lower, upper, area, &found, 0, 0, 0);
-    return found != 0;
+    float below = floor_height(actor, lower, upper, area, &found, 0, 0, 0);
+    if (!found) return false;
+    *drop = y - below;
+    return true;
+}
+
+static bool probe_floor_near(Word actor)
+{
+    float drop = 0.f;
+    return probe_floor_drop_near(actor, &drop);
 }
 
 static enum Move hop_direction(Word actor, bool directed, uint16_t heading, bool big_backstep)
@@ -1546,6 +1575,37 @@ static bool probe_cliff_ahead(Word actor, uint16_t direction, float *drop,
                 }
             }
             if (slope) continue;
+            *drop = y - below;
+            *distance = distances[i];
+            return true;
+        }
+    }
+    return false;
+}
+
+/* 2.0.217: the guarded probe above intentionally ignores continuous slopes
+ * for forward/side hops, whose step handling already follows the floor.  A
+ * backstep can leave the floor while its custom clip keeps playing at
+ * physics 0; on a down-slope the near-floor test can still report support.
+ * Look for any lower surface ahead (without the slope filter) so the
+ * backstep can enter the native fall chain before the clip ends. */
+static bool probe_downslope_ahead(Word actor, uint16_t direction, float *drop,
+                                  float *distance)
+{
+    Word area = FIELD(uint8_t, actor, ROLL_AREA);
+    float x = FIELD(float, actor, POSITION_X);
+    float y = FIELD(float, actor, POSITION_Y);
+    float z = FIELD(float, actor, POSITION_Z);
+    LanceFloorHeight floor_height = (LanceFloorHeight)(uintptr_t)(base + 0x49b4c);
+    static const float distances[7] = {16.f, 32.f, 48.f, 64.f, 96.f, 128.f, 160.f};
+    for (unsigned i = 0; i < 7; ++i) {
+        float px = x + lance_sine(direction) * distances[i];
+        float pz = z + lance_sine((uint16_t)(direction + 0x4000u)) * distances[i];
+        _Alignas(16) float lower[4] = {px, y - 2500.f, pz, 0.f};
+        _Alignas(16) float upper[4] = {px, y + 20.f, pz, 0.f};
+        uint8_t found = 0;
+        float below = floor_height(actor, lower, upper, area, &found, 0, 0, 0);
+        if (found && y - below > 30.f) {
             *drop = y - below;
             *distance = distances[i];
             return true;
@@ -1867,6 +1927,19 @@ static bool art_window(unsigned slot, float frame, bool buffering)
     unsigned start = motion->follow, prior = motion->buffer;
     switch (move) {
     case RUN_DOUBLE: case RUN_GUARD: case LAND_THRUST: case LAND_END: case TURN_END: break;
+    /* 2.0.217: a ZL+X/A art press made during a scroll swap used to be
+     * replayed while the custom swap clip was still busy and was then lost,
+     * because update_swap returned before the generic art window.  Buffer it
+     * for the whole swap and release it at the normal free/cancel node. */
+    case SWAP_DRAWN:
+        start = 76; prior = 76;
+        break;
+    case SWAP_SHEATHED:
+        start = 70; prior = 70;
+        break;
+    case SWAP_EVADE_F: case SWAP_EVADE_R: case SWAP_EVADE_B: case SWAP_EVADE_L:
+        start = 66; prior = 66;
+        break;
     case JUST: case POWER_LEFT: case POWER_RIGHT: case POWER_LOOP: case POKE_HOLD: case POKE_LOWER: start = 0; break;
     case DASH_F: case DASH_L: case DASH_R: case DASH_B:
     case HOP_F: case HOP_L: case HOP_R: case HOP_B: case HOP_LONG:
@@ -2254,7 +2327,10 @@ static bool follow_move(Word actor, enum Input input)
         }
     } else if ((move == SHIELD_RUN || move == SHIELD_STOP) && (input == INPUT_MID || input == INPUT_HIGH)) {
         if (directed) {
-            int limit = input == INPUT_HIGH ? TURN_30_DEGREES : TURN_15_DEGREES;
+            /* 2.0.217: the Shield Charge -> finisher thrust (A) entry turns
+             * at most 15 degrees, matching Shield Bash's existing 15-degree
+             * entry; do not change the continuous charge steering speed. */
+            int limit = TURN_15_DEGREES;
             face(actor, limited_direction(FIELD(uint16_t, actor, HEADING), heading, limit));
         }
         advance_move(actor, input == INPUT_HIGH ? SHIELD_THRUST : SHIELD_BASH, input == INPUT_HIGH);
@@ -2801,7 +2877,28 @@ static void update_backstep_air(Word actor)
 {
     if (!actor || !preview_actor(actor) || !ground_active(actor)) return;
     if (!is_backstep_hop(ground.move) || menu_owns_input()) return;
-    if (probe_floor_near(actor)) return;
+    float current_drop = 0.f;
+    bool near = probe_floor_drop_near(actor, &current_drop);
+    /* On a down-slope the near-floor test can still report support while the
+     * hunter is visibly above the floor.  Only the hovering case (10..50
+     * above the current floor) upgrades to a fall; a grounded hop uses the
+     * normal step snapping. */
+    float slope_drop = 0.f, slope_distance = 0.f;
+    bool downslope = near && current_drop > 10.f &&
+        probe_downslope_ahead(actor, ground.step_direction,
+                              &slope_drop, &slope_distance) &&
+        slope_drop > 30.f && slope_distance <= 96.f;
+    if (near) {
+        if (!downslope) return;
+        forge_log(1, "[rise-lance] backstep downslope ahead -> natural fall: move=%u frame=%.1f y=%.1f drop=%.1f dist=%.1f",
+            (unsigned)ground.move, FIELD(float, actor, MOTION_FRAME),
+            (double)FIELD(float, actor, POSITION_Y), (double)slope_drop,
+            (double)slope_distance);
+        clear_ground(actor);
+        FIELD(uint8_t, actor, PHYSICS_MODE) = 2;
+        native_action(actor, 4, 1, 0);
+        return;
+    }
     float floor = FIELD(float, actor, FLOOR_Y);
     float fall = FIELD(float, actor, POSITION_Y) - floor;
     forge_log(1, "[rise-lance] backstep per-frame no floor -> natural fall: move=%u frame=%.1f y=%.1f floor=%.1f drop=%.1f",
@@ -3020,6 +3117,33 @@ static void update_swap(Word actor, enum Move move, float frame)
     unsigned guard = guard_button();
     bool directed = stick(actor);
     enum Input input = read_input(held, pressed, guard, directed);
+    /* 2.0.217: Hunter Arts must not disappear just because ZL+X/A was pressed
+     * during the scroll-swap or swap-evade animation.  The input hook may
+     * replay the
+     * single-face press while update_swap is still busy; keep it here and
+     * release it at this move's normal cancel node instead of letting the
+     * one-frame edge expire. */
+    if (!swap_menu_owns_input() || (held & HUNTER_ZL)) {
+        unsigned art_slot = pressed_art(actor);
+        if (art_slot < 2 && art_window(art_slot, frame, true)) {
+            if (ground.art_slot >= 2)
+                forge_log(1, "[rise-lance] swap art buffered: move=%u frame=%.1f slot=%u",
+                    (unsigned)move, frame, art_slot);
+            ground.art_slot = art_slot;
+            ground.art_direction = input_direction(actor);
+        }
+        if (ground.art_slot < 2 && art_window(ground.art_slot, frame, false)) {
+            art_slot = ground.art_slot;
+            ground.art_slot = 2;
+            uint16_t art_direction = stick(actor) ? input_direction(actor) :
+                ground.art_direction;
+            if (begin_lance_art(actor, art_slot, art_direction)) {
+                forge_log(1, "[rise-lance] swap art start: move=%u frame=%.1f slot=%u",
+                    (unsigned)move, frame, art_slot);
+                return;
+            }
+        }
+    }
 
     if (move == SWAP_SPRINT) {
         if (motion_ended(actor, frame, motion->end) &&
@@ -3058,11 +3182,29 @@ static void update_swap(Word actor, enum Move move, float frame)
         if (frame >= 66.f && directed) finish_move(actor, 2, 0);
         else if (motion_ended(actor, frame, motion->end)) {
             uint16_t final_heading = swap_evade_final_heading(move, ground.swap_evade_heading);
+            uint16_t current_heading = FIELD(uint16_t, actor, HEADING);
             forge_log(1, "[rise-lance] swap evade facing move=%u start=%u now=%u final=%u",
                 (unsigned)move, (unsigned)ground.swap_evade_heading,
-                (unsigned)FIELD(uint16_t, actor, HEADING), (unsigned)final_heading);
+                (unsigned)current_heading, (unsigned)final_heading);
             face(actor, final_heading);
             finish_move(actor, 1, 0);
+            /* 2.0.217: the imported evade's last pose already contains the
+             * quarter-turn, while finish_move can keep that clip around for
+             * the engine's cross-fade.  With HEADING now corrected, blending
+             * the old clip's local rotation into idle would briefly show the
+             * turn twice (the reported post-swap-evade twitch).  Switch to
+             * the idle clip in the same frame with no cross-fade when the
+             * program facing actually changed; front/back evades keep the
+             * ordinary blend. */
+            if ((FIELD(uint8_t, actor, DRAWN) & 1) &&
+                FIELD(uint16_t, actor, ACTION_GROUP) == 1 &&
+                FIELD(uint16_t, actor, ACTION_NO) == 0) {
+                unsigned idle_blend = final_heading != current_heading ?
+                    0u : LANCE_TRANSITION_BLEND;
+                if (play_lance_motion(actor, 1, 0.f, 1.f, idle_blend))
+                    forge_log(1, "[rise-lance] swap evade idle motion: move=%u heading=%u blend=%u",
+                        (unsigned)move, (unsigned)final_heading, idle_blend);
+            }
         }
         return;
     }
@@ -3607,13 +3749,32 @@ static void update_ground(Word actor)
             advance_move(actor, POWER_END, 0);
             if (released && ground_active(actor) && ground.move == POWER_END)
                 power_end_entered = true;
-        } else if (pivot && motion_ended(actor, frame, motion->end)) {
-            face(actor, FIELD(uint16_t, actor, HEADING) + (move == POWER_LEFT ? 8192 : -8192));
-            advance_move(actor, POWER_LOOP, 0);
+        } else if (pivot) {
+            /* 2.0.217: the imported POWER_LEFT/RIGHT clip exposes the
+             * engine's early-ended status bit from its first frame.  Using
+             * motion_ended here made the move bounce LOOP->pivot->LOOP every
+             * frame and snap the facing by 45 degrees each time (the visible
+             * Power Guard turn twitch).  Let the pivot clip actually run for
+             * its authored length, then rotate and return to the loop. */
+            if (power_pivot_actor != actor) {
+                power_pivot_actor = actor;
+                power_pivot_elapsed = 0.f;
+            }
+            power_pivot_elapsed += FIELD(float, actor, 28);
+            if (frame >= (float)motion->end ||
+                power_pivot_elapsed >= (float)motion->end) {
+                power_pivot_actor = 0;
+                power_pivot_elapsed = 0.f;
+                face(actor, FIELD(uint16_t, actor, HEADING) + (move == POWER_LEFT ? 8192 : -8192));
+                advance_move(actor, POWER_LOOP, 0);
+            }
         } else if (move == POWER_LOOP && !menu && stick(actor)) {
             int delta = (int16_t)(input_direction(actor) - FIELD(uint16_t, actor, HEADING));
-            if (delta > 4096 || delta < -4096)
+            if (delta > 4096 || delta < -4096) {
+                power_pivot_actor = actor;
+                power_pivot_elapsed = 0.f;
                 advance_move(actor, delta > 0 ? POWER_LEFT : POWER_RIGHT, 0);
+            }
         } else if (move == POWER_START && frame >= motion->end - 1.f) {
             enum Input queued = ground.buffered;
             uint16_t direction = ground.direction;
@@ -4958,6 +5119,13 @@ static bool charge_jump_landing_follow(Word actor, enum Input input,
     uint16_t heading, bool directed, float frame)
 {
     if (input != INPUT_TACKLE && input != INPUT_STEP) return false;
+    /* 2.0.217: the landing event at F12 is only the pre-input opening.  Do
+     * not consume a shield tackle there; execute it at LAND_THRUST's normal
+     * F32 follow node so the landing clip is not cut off almost immediately.
+     * Ordinary X/A follows do not use this helper, so their timing is
+     * unchanged. */
+    if (input == INPUT_TACKLE && frame < (float)LAND_THRUST_FOLLOW_FRAME)
+        return false;
     if (!preview_actor(actor) || !landed(actor) || menu_owns_input() ||
         (FIELD(uint16_t, actor, BUTTONS_HELD) & HUNTER_ZL)) return false;
     if (FIELD(uint16_t, actor, ACTION_GROUP) != 16 ||

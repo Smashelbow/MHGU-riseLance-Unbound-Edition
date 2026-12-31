@@ -638,7 +638,7 @@ EXPORT void forge_onLoad(PluginInitParam *params)
 {
     params->major = 2;
     params->minor = 0;
-    params->patch = 216;
+    params->patch = 217;
 const char plugin_name[] = "riseLance: Unbound Edition";
     for (unsigned i = 0; i < sizeof(plugin_name); ++i) params->name[i] = plugin_name[i];
 }
@@ -646,7 +646,7 @@ const char plugin_name[] = "riseLance: Unbound Edition";
 EXPORT void forge_onInit(void)
 {
     base = forge_mem_getMainTextAddr();
-        forge_log(1, "[rise-lance] riseLance Unbound build 2.0.216 loaded: base=0x%08x", base);
+        forge_log(1, "[rise-lance] riseLance Unbound build 2.0.217 loaded: base=0x%08x", base);
 }
 
 static void install(void)
@@ -772,12 +772,20 @@ EXPORT void forge_onUpdate(float dt)
         if (charge_jump_mute_sound_ttl && --charge_jump_mute_sound_ttl == 0)
             charge_jump_mute_sound_actor = 0;
         static Word field_trace_actor;
-        static uint16_t field_trace_group, field_trace_action;
+        static uint16_t field_trace_group, field_trace_action, field_trace_motion;
+        static uint8_t swap_tail_watch;
         if (bound_actor) {
             unsigned field_group = FIELD(uint16_t, bound_actor, ACTION_GROUP);
             unsigned field_action = FIELD(uint16_t, bound_actor, ACTION_NO);
-            if (bound_actor != field_trace_actor || field_group != field_trace_group ||
-                field_action != field_trace_action) {
+            unsigned field_motion = FIELD(uint16_t, bound_actor, MOTION);
+            bool swap_motion = field_motion >= 0x518 && field_motion <= 0x520;
+            if (swap_motion) swap_tail_watch = 24;
+            else if (swap_tail_watch) --swap_tail_watch;
+            bool changed = bound_actor != field_trace_actor ||
+                field_group != field_trace_group || field_action != field_trace_action;
+            bool tail_changed = !changed && (field_group == 1 || field_group == 2) &&
+                field_motion != field_trace_motion && (swap_motion || swap_tail_watch);
+            if (changed) {
                 field_trace_actor = bound_actor;
                 field_trace_group = (uint16_t)field_group;
                 field_trace_action = (uint16_t)field_action;
@@ -800,6 +808,17 @@ EXPORT void forge_onUpdate(float dt)
                     }
                 }
             }
+            /* 2.0.217: trace group1/2 idle-walk motion changes for a short
+             * window after a swap/swap-evade clip.  A visible post-swap twitch
+             * can be a motion flicker that the action-level trace above never
+             * prints because group/action stay the same. */
+            if (tail_changed) {
+                forge_log(1, "[rise-lance] post-swap motion: state=%u action=%u motion=0x%x frame=%.1f heading=%u",
+                    field_group, field_action, field_motion,
+                    FIELD(float, bound_actor, MOTION_FRAME),
+                    (unsigned)FIELD(uint16_t, bound_actor, HEADING));
+            }
+            field_trace_motion = (uint16_t)field_motion;
         }
         update_motion_bank();
         swap_fx_preload();

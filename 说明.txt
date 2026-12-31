@@ -7,9 +7,79 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.216（等待长时间游玩确认；含落地盾撞接续与连续坡度修正）。
+2.0.217（含盾冲终结刺15°、切书/切书跳步后狩技、切书跳步与力量防御转向抽搐、
+落地盾撞延后、后垫步下坡自然下落）。
 
-本版为 2.0.216（人车/下高台腾空刺落地后可接盾撞/防御冲刺；连续坡度不再误判腾空）：
+本版为 2.0.217（六项修复）：
+- 用户要求/反馈：
+  1) 「盾冲接终结刺的可转角度太大了，改成十五度」。
+  2) 「切书后无法出狩技，改成可以出」「切书跳步后也是要可以出」。
+  3) log(141)：「切书跳步后不操作，看到抽搐的动画」。
+  4) 「腾空落地刺接盾撞等操作的取消时机太快了」，随后补充
+     「好象只有盾撞单独太快，接普攻很正常」。
+  5) log(142)：「力量防御转向动画后也会出现抽搐」。
+  6) 「后跳步又被改到下坡不正常了，站在空中播放完垫步动画才掉下来」。
+①盾牌冲锋 → 终结刺（`SHIELD_RUN/SHIELD_STOP` + `INPUT_HIGH`/A →
+  `SHIELD_THRUST`）：
+  * `follow_move` 中该入口原来用 `input == INPUT_HIGH ? TURN_30_DEGREES :
+    TURN_15_DEGREES`；按 A 出终结刺时允许 ±30°，按 X 出盾击本来就 ±15°。
+  * 2.0.217 改为 `int limit = TURN_15_DEGREES;`：按 A 的终结刺也只允许从当前
+    朝向向输入方向转 ±15°；不推杆时不转向。
+  * 只改盾冲后续终结刺/盾击的入口限角；盾牌冲锋途中持续转向
+    `SHIELD_CHARGE_TURN_SPEED`、入口转向 `SHIELD_CHARGE_ENTRY_TURN`、其它动作
+    的朝向逻辑均不变。
+②切书 / 切书跳步后出狩技（ground.inc）：
+  * 输入钩子对 ZL+单面有 4 帧配对宽限；切书动画期间重放这个面键时，
+    `update_swap` 原来会在自定义交换动作块提前 return，狩技请求仍碰上忙状态
+    而丢失。2.0.217 给交换动作加入 `art_window`：`SWAP_DRAWN` 在 F76、
+    `SWAP_SHEATHED` 在 F70、四种 `SWAP_EVADE_*` 在 F66 释放缓冲的狩技；从交换
+    动作开始就接受缓冲。日志
+    `swap art buffered: move=... frame=... slot=...`、
+    `swap art start: move=... frame=... slot=...`。
+  * 若宽限重放使有效按键数字上像完整 ZL+X+A，现在也会把 `chord_previous`
+    标成已见，避免下一次输入钩子调用把合成回放再当成一次新切书；并新增
+    `swap chord input: raw=... held=... pressed=...` 分辨真实/合成和弦。
+  * ZL+面键的 4 帧和弦宽限本身、2.0.210 的单 X/A / ZR+X/A 立即放行规则不变。
+③切书跳步结束时的抽搐（ground.inc + style.c）：
+  * 侧向 `SWAP_EVADE` 的导入动画末帧已经包含 ±90° 转身。自然结束时旧交换片段
+    还可能留作引擎交叉淡化；此时写入 final_heading 后再把旧片段混到 idle，
+    等于把片段内的转身临时叠加一次。
+  * 2.0.217 在自然结束且拔刀时，同帧用 `play_lance_motion` 切到 idle 片段：
+    朝向确实改变（侧跳）时 blend=0，前后跳保持原 blend；日志
+    `swap evade idle motion: move=... heading=... blend=...`。收刀状态仍交回
+    原生 idle，不用拔刀 idle 覆盖。
+  * 另加 `post-swap motion` 诊断日志：交换动作结束后 24 帧内 group1/2 的
+    motion 改变会打印，便于下一份日志捕捉残留的待机/行走抖动。
+④力量防御转向抽搐（ground.inc）：
+  * log(142) 在力量防御中，转向片段 0x5b1/0x5b2 与循环 0x5f1 每帧交替且
+    frame=0.0。根因：导入的 POWER_LEFT/RIGHT 片段第一帧就带 MOTION+2 的
+    结束状态位，`motion_ended` 每帧判结束，于是马上回 POWER_LOOP 并 ±45°
+    写朝向，下一帧又进转向，形成持续抽搐。
+  * 改用 `power_pivot_elapsed`（按 FIELD(actor,28) 累计；或 frame 达到
+    motion->end）让转向片段实际播完，再写 ±45° 并回 POWER_LOOP。力量防御
+    其它输入、精力消耗、后续 LEAP/COUNTER_THRUST、人车逻辑不变。
+⑤腾空落地刺 → 盾撞的取消时机（ground.inc）：
+  * 2.0.216 在落地事件（0x595 F12）就消费盾撞，像直接切掉落地片段；用户
+    指出只有盾撞单独太快，接普攻正常。
+  * 2.0.217 保留落地事件只保留 TACKLE/STEP 的规则，但 INPUT_TACKLE 的执行帧
+    延到 LAND_THRUST 的正常 follow 节点 F32（`LAND_THRUST_FOLLOW_FRAME`）。
+    INPUT_STEP（防御冲刺）、普通 X/A 和 LAND_THRUST 其它窗口不变。
+  * 预输入 F12 仍在；F12-F31 按下的盾撞会留在队列，F32 再执行。接续时仍清
+    自动地面刺的武器音静音标记。
+⑥后垫步下坡悬空（ground.inc）：
+  * `update_backstep_air` 改用 `probe_floor_drop_near` 读取脚下真实落差；若
+    当前有 10..50 单位的悬空，且移动方向前方 96 单位内存在更低 >30 的表面，
+    立即走自然下落链（clear_ground / physics2 / native_action(4,1,0)），
+    不再站在空中播放完整个后垫步。日志
+    `backstep downslope ahead -> natural fall: move=... frame=... y=... drop=... dist=...`。
+  * 平地/贴地跳步、已有 >50 空域分支、HOP_F/L/R 的前方台阶/悬崖判定不变。
+⑦2.0.216 及更早全部保留（落地盾撞/防御冲刺接续、连续坡度判断、2.0.215 品牌
+  更名、收刀绝对艺术、人车/横扫晚到、垫步视觉尾段自由冲刺步等）。
+- 2.0.217 测试/哈希：ABI(2,0,217)、启动 `riseLance Unbound build 2.0.217 loaded`；
+  build/test/reloc PASS（relative=73 absolute=0 global=0 jump=15，88处写入）。
+  NRO 552,960 字节，SHA-256
+  `fdb2c367dbb133c3fd22f7e9ac6a98fc935d346f1eed3c45c9704215b0674099`；ARC未改。
+2.0.216 的内容（保留）：
 - 用户附 log(139)、log(140)：
   * log139：人车跳起刺完 / 下高台腾空刺落地后按 ZR+X 盾撞，`charge_jump_follow`
     已记录 `input=9`（INPUT_TACKLE），但 2.0.206 清掉落地 follow 消费后从未执行，
@@ -4243,6 +4313,40 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
      - 待用户实机确认：人车终结刺主段第28帧即可预输入（`charge finish queued`），
        第44帧 `charge finish follow` 取消后摇；盾牌冲锋 A 突刺后续第36帧
        接收、第66帧取消，推杆移动取消第86帧；应比旧版稍跟手。
+   · 2.0.217 六项：盾冲终结刺15°、切书/跳步狩技、两处抽搐、落地盾撞F32、后垫步下坡：
+      ①盾牌冲锋接终结刺：follow_move 的 SHIELD_RUN/SHIELD_STOP+INPUT_HIGH（A→
+      SHIELD_THRUST）原用 input==HIGH?TURN_30:TURN_15；改为 int limit=
+      TURN_15_DEGREES，按A入口±30°→±15°；按X盾击仍15°；不推杆不转；只改入口
+      限角，SHIELD_CHARGE_TURN_SPEED/ENTRY_TURN等不变。
+      ②切书/切书跳步后狩技：update_swap 原先在 art 窗口前 return，交换动画期间
+      输入钩子重放的 ZL+单面被忙状态吞掉。新增 art_window 的 SWAP_DRAWN F76/
+      SWAP_SHEATHED F70/SWAP_EVADE_* F66 窗口，update_swap 从开头缓冲并按
+      pressed_art 释放；日志 swap art buffered/start。若宽限重放使有效按键数字上
+      像完整 ZL+X+A，replay 后把 chord_previous 标已见，避免下一次输入钩子再排
+      一次切书；新增 swap chord input(raw/held/pressed) 诊断。4帧ZL配对宽限/
+      单X/A与ZR+X/A立即放行规则不变。
+      ③切书跳步抽搐：侧向 SWAP_EVADE 末帧导入动画已含±90°；自然结束写
+      final_heading后旧片段仍可能参与 idle 交叉淡化，新朝向下会把片段内转身
+      叠一次。拔刀自然结束时同帧 play_lance_motion slot1 切 idle；朝向改变
+      （侧跳）blend=0，前后跳原blend；收刀仍交原生 idle；日志 swap evade idle
+      motion。另在 style forge_onUpdate 加 post-swap motion（交换后24帧内group1/2
+      motion改变）诊断。
+      ④力量防御转向抽搐：log142显示 0x5b1/0x5b2 与循环0x5f1 每帧交替、frame全0。
+      根因是导入的 POWER_LEFT/RIGHT首帧就带 MOTION+2结束位，motion_ended每帧为真，
+      于是每帧回 POWER_LOOP并±45°写朝向，再进转向。改用 power_pivot_actor/
+      power_pivot_elapsed（FIELD(actor,28)累计，或frame达motion->end）让片段播完
+      再转一次并回循环；其它力量防御逻辑不变。
+      ⑤腾空落地刺→盾撞：保留落地F12只留TACKLE/STEP的规则，但INPUT_TACKLE执行帧
+      延至 LAND_THRUST_FOLLOW_FRAME=F32（原F12），预输入仍在F12；INPUT_STEP/
+      普通X/A与LAND_THRUST其它窗口不变；接续清静音标记保留。
+      ⑥后垫步下坡悬空：update_backstep_air 用 probe_floor_drop_near 读脚下落差，
+      当脚下有10..50悬空、且移动方向前方96内存在更低>30表面时，立即
+      clear_ground/physics2/native_action(4,1,0)自然下落（日志 backstep downslope
+      ahead -> natural fall）；平地/贴地跳步、>50空域、HOP_F/L/R台阶悬崖判定不变。
+      测试新增上述常量/窗口/缓冲/日志/分支/诊断断言；ABI(2,0,217)、启动
+      riseLance Unbound build 2.0.217 loaded；build/test/reloc PASS；NRO 552,960
+      / fdb2c367dbb133c3fd22f7e9ac6a98fc935d346f1eed3c45c9704215b0674099；
+      ARC未改。
    · 2.0.216 落地盾撞接续 + 连续坡度不误判：
      用户log(139)：人车跳跃刺完/下高台腾空刺落地接盾撞，日志`charge jump follow
      queued: input=9 motion=0x595 frame=18.0`但从未执行；2.0.206清掉落地follow
@@ -8591,10 +8695,10 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
   · check_relocations.py PASS
 
 NRO：
-  大小 544768 字节
-  module id: MHGU.Lance.P13.zrguard216
-  onLoad: Forge 2.0.216，插件名「riseLance: Unbound Edition」
-  SHA-256: d7d7e2912b6befc7311888f25734812261a75902a1aa01c99c3fcc779993a759
+  大小 552960 字节
+  module id: MHGU.Lance.P13.zrguard217
+  onLoad: Forge 2.0.217，插件名「riseLance: Unbound Edition」
+  SHA-256: fdb2c367dbb133c3fd22f7e9ac6a98fc935d346f1eed3c45c9704215b0674099
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节

@@ -274,7 +274,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 216), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 217), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -708,6 +708,8 @@ def main() -> int:
     assert "charge jump landing follow: input=%u frame=%.1f action=%u motion=0x%x" in ground
     assert "if (charge_jump_follow != INPUT_TACKLE &&" in ground
     assert "charge_jump_landing_follow(actor, charge_jump_follow," in ground
+    assert "LAND_THRUST_FOLLOW_FRAME = 32," in ground
+    assert "if (input == INPUT_TACKLE && frame < (float)LAND_THRUST_FOLLOW_FRAME)" in ground
     assert "static Word charge_jump_mute_sound_actor;" in ground
     assert "static uint8_t charge_jump_mute_sound_ttl;" in ground
     assert "charge_jump_mute_sound_ttl = 90;" in ground
@@ -849,6 +851,11 @@ def main() -> int:
     assert "native_action(actor, 32, 7, 0);" in ground
     assert "static void update_backstep_air(Word actor)" in ground
     assert "backstep per-frame no floor -> natural fall: move=%u frame=%.1f y=%.1f floor=%.1f drop=%.1f" in ground
+    assert "static bool probe_downslope_ahead(Word actor, uint16_t direction, float *drop," in ground
+    assert "static bool probe_floor_drop_near(Word actor, float *drop)" in ground
+    assert "backstep downslope ahead -> natural fall: move=%u frame=%.1f y=%.1f drop=%.1f dist=%.1f" in ground
+    assert "bool downslope = near && current_drop > 10.f &&" in ground
+    assert "slope_drop > 30.f && slope_distance <= 96.f;" in ground
     assert "high cliff ahead -> action38: move=%u dir=%u drop=%.1f dist=%.1f frame=%.1f y=%.1f" in ground
     assert "if (ground.move == HOP_F && FIELD(uint16_t, actor, ACTION_GROUP) == 16 &&" in ground
     assert "ATTACK_CHORD_GRACE_FRAMES = 6," in ground
@@ -987,6 +994,11 @@ def main() -> int:
     assert "Holding ZR through Shield Tackle cancels to guard at F52." in ground
     assert "power guard human cart: move=%u frame=%.1f input=%u" in ground
     assert "bool power_cart = power_input == INPUT_SHIELD_RUN || power_input == INPUT_DASH;" in ground
+    assert "static Word power_pivot_actor;" in ground
+    assert "static float power_pivot_elapsed;" in ground
+    assert "pivot && motion_ended(actor, frame, motion->end)" not in ground
+    assert "power_pivot_elapsed += FIELD(float, actor, 28);" in ground
+    assert "power_pivot_actor = actor;" in ground
     assert "sweep charge full" in ground
     assert "forge_log(1, \"[rise-lance] sweep charge full: frame=%.1f\", frame);" in ground
     assert "POSE(JUST,           30, 15, GUARD_OPENING)" in ground
@@ -1081,6 +1093,15 @@ def main() -> int:
     assert "bool guard_stance = state == 32;" in ground
     assert "if (try_begin_scroll_swap(actor)) return 0;" in ground
     assert "static void update_swap" in ground
+    assert "case SWAP_DRAWN:\n        start = 76; prior = 76;" in ground
+    assert "case SWAP_SHEATHED:\n        start = 70; prior = 70;" in ground
+    assert "case SWAP_EVADE_F: case SWAP_EVADE_R: case SWAP_EVADE_B: case SWAP_EVADE_L:\n        start = 66; prior = 66;" in ground
+    assert "swap art buffered: move=%u frame=%.1f slot=%u" in ground
+    assert "swap art start: move=%u frame=%.1f slot=%u" in ground
+    assert "if (!swap_menu_owns_input() || (held & HUNTER_ZL)) {" in ground
+    assert "if (begin_lance_art(actor, art_slot, art_direction)) {" in ground
+    assert "swap evade idle motion: move=%u heading=%u blend=%u" in ground
+    assert "unsigned idle_blend = final_heading != current_heading ?" in ground
     assert "bool swap_assets_ready(void)" in ground
     assert "if (!swap_assets_ready())" in ground
     assert "swap motions missing; replace rise_lance_preview.arc" in ground
@@ -1097,7 +1118,7 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.216 loaded" in style
+    assert "riseLance Unbound build 2.0.217 loaded" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style
@@ -1260,6 +1281,7 @@ def main() -> int:
     assert "static uint16_t guard_chord_pending;" in ground
     assert "if (chord_face_pending)" in ground
     assert "pressed |= replay;" in ground
+    assert "post-swap motion: state=%u action=%u motion=0x%x frame=%.1f heading=%u" in style
     assert "guard chord grace: paired first=0x%x" in ground
     assert "guard chord grace: lone face=0x%x" in ground
     assert "guard chord grace: released face replay=0x%x" in ground
@@ -1268,6 +1290,8 @@ def main() -> int:
     assert "bool guard_chord_state = (state == 32 && action <= 1) ||" in ground
     assert "else if ((held & pending) != pending) {" in ground
     assert "swap chord grace: released face replay=0x%x" in ground
+    assert "swap chord input: raw=0x%x held=0x%x pressed=0x%x" in ground
+    assert "if ((held & book_chord) == book_chord)\n            chord_previous = true;" in ground
     assert "zr_sheath_age" in ground
     assert "if (sprint == HUNTER_R && zr_sheath_age > 2) {" in ground
     assert "mapped_held &= ~HUNTER_R;" in ground
@@ -1341,6 +1365,10 @@ def main() -> int:
     assert "if (slot == 130) open = DRAW_ATTACK_OPEN_FRAME;" in ground
     assert "CHARGE_FINISH_INPUT_FRAME = 14, CHARGE_FINISH_FOLLOW_FRAME = 44," in ground
     assert "POSE(SHIELD_THRUST,  44, 30,  0)" in ground
+    assert "} else if ((move == SHIELD_RUN || move == SHIELD_STOP) && (input == INPUT_MID || input == INPUT_HIGH)) {" in ground
+    assert "int limit = input == INPUT_HIGH ? TURN_30_DEGREES : TURN_15_DEGREES;" not in ground
+    assert "int limit = TURN_15_DEGREES;" in ground
+    assert "2.0.217: the Shield Charge -> finisher thrust (A) entry turns" in ground
     assert "case SHIELD_THRUST: return 64;" in ground
     assert "else if (input == INPUT_HIGH) start = 60;" not in ground
     assert "POSE(LAND_THRUST,    32, 20,  0)" in ground
