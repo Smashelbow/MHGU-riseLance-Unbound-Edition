@@ -311,8 +311,10 @@ static bool charge_jump_landing_done;
  * attacked aerial charge-jump landing; the action itself remains native. */
 static Word charge_jump_mute_sound_actor;
 static uint8_t charge_jump_mute_sound_ttl;
-/* 2.0.114: follow-up inputs pressed during the aerial finisher's hitstop
- * (0x596/0x595) are remembered here and carried into LAND_THRUST. */
+/* 2.0.114/216: follow-up inputs pressed during the aerial finisher's
+ * hitstop (0x596/0x595) are remembered here.  2.0.206 removed the automatic
+ * LAND_THRUST carry; 2.0.216 consumes only shield tackle / guard dash after
+ * the aerial landing. */
 static enum Input charge_jump_follow;
 static uint16_t charge_jump_follow_direction;
 static bool charge_jump_follow_directed;
@@ -1434,6 +1436,7 @@ static bool probe_high_step_ahead(Word actor, uint16_t direction, float *height,
     float z = FIELD(float, actor, POSITION_Z);
     LanceFloorHeight floor_height = (LanceFloorHeight)(uintptr_t)(base + 0x49b4c);
     static const float distances[7] = {16.f, 32.f, 48.f, 64.f, 96.f, 128.f, 160.f};
+    static const float slope_samples[2] = {0.5f, 0.75f};
     for (unsigned i = 0; i < 7; ++i) {
         float px = x + lance_sine(direction) * distances[i];
         float pz = z + lance_sine((uint16_t)(direction + 0x4000u)) * distances[i];
@@ -1442,6 +1445,27 @@ static bool probe_high_step_ahead(Word actor, uint16_t direction, float *height,
         uint8_t found = 0;
         float up = floor_height(actor, lower, upper, area, &found, 0, 0, 0);
         if (found && up - y >= 50.f && up - y <= 260.f) {
+            /* 2.0.216: a continuous slope can exceed the 50-unit lower bound
+             * farther ahead and look like a high step (log140: 127.9 units at
+             * 64, 136.7 at 128).  Reject the candidate when the floor between
+             * the hunter and the candidate is itself an intermediate height:
+             * a real step has either the low floor or the top at those points. */
+            bool slope = false;
+            for (unsigned j = 0; j < 2; ++j) {
+                float mid_distance = distances[i] * slope_samples[j];
+                float mx = x + lance_sine(direction) * mid_distance;
+                float mz = z + lance_sine((uint16_t)(direction + 0x4000u)) * mid_distance;
+                _Alignas(16) float mid_lower[4] = {mx, y + 8.f, mz, 0.f};
+                _Alignas(16) float mid_upper[4] = {mx, y + 260.f, mz, 0.f};
+                uint8_t mid_found = 0;
+                float mid_up = floor_height(actor, mid_lower, mid_upper, area,
+                                            &mid_found, 0, 0, 0);
+                if (mid_found && mid_up > y + 8.f && mid_up < up - 8.f) {
+                    slope = true;
+                    break;
+                }
+            }
+            if (slope) continue;
             *height = up;
             *distance = distances[i];
             return true;
@@ -1492,6 +1516,7 @@ static bool probe_cliff_ahead(Word actor, uint16_t direction, float *drop,
     float z = FIELD(float, actor, POSITION_Z);
     LanceFloorHeight floor_height = (LanceFloorHeight)(uintptr_t)(base + 0x49b4c);
     static const float distances[7] = {16.f, 32.f, 48.f, 64.f, 96.f, 128.f, 160.f};
+    static const float slope_samples[2] = {0.5f, 0.75f};
     for (unsigned i = 0; i < 7; ++i) {
         float px = x + lance_sine(direction) * distances[i];
         float pz = z + lance_sine((uint16_t)(direction + 0x4000u)) * distances[i];
@@ -1500,6 +1525,27 @@ static bool probe_cliff_ahead(Word actor, uint16_t direction, float *drop,
         uint8_t found = 0;
         float below = floor_height(actor, lower, upper, area, &found, 0, 0, 0);
         if (found && y - below > 30.f) {
+            /* 2.0.216: the same continuous-slope guard for downward probes.
+             * log140 showed 30..36-unit drops over 128..160 units on a slope
+             * being mistaken for a cliff and forcing action38. */
+            bool slope = false;
+            float slope_drop = y - below;
+            for (unsigned j = 0; j < 2; ++j) {
+                float mid_distance = distances[i] * slope_samples[j];
+                float mx = x + lance_sine(direction) * mid_distance;
+                float mz = z + lance_sine((uint16_t)(direction + 0x4000u)) * mid_distance;
+                _Alignas(16) float mid_lower[4] = {mx, y - 2500.f, mz, 0.f};
+                _Alignas(16) float mid_upper[4] = {mx, y + 20.f, mz, 0.f};
+                uint8_t mid_found = 0;
+                float mid_below = floor_height(actor, mid_lower, mid_upper, area,
+                                               &mid_found, 0, 0, 0);
+                if (mid_found && y - mid_below > 8.f &&
+                    y - mid_below < slope_drop - 8.f) {
+                    slope = true;
+                    break;
+                }
+            }
+            if (slope) continue;
             *drop = y - below;
             *distance = distances[i];
             return true;
@@ -4038,7 +4084,9 @@ static void steer_charge_jump(Word actor)
          * the landing clip (0x595).  Hitstop freezes the motion frame at the
          * impact, so waiting for LAND_THRUST's own window loses an early
          * press.  Frame 0-13 are skipped so the X/A press that started this
-         * chain is not queued. */
+         * chain is not queued.  After landing only INPUT_TACKLE/INPUT_STEP
+         * are consumed (2.0.216); mashed X/A are still discarded at the
+         * landing event so they cannot cause another ground thrust. */
         if (motion == 0x595 ||
             (motion == 0x596 && FIELD(float, actor, MOTION_FRAME) >= 14.f)) {
             if (!menu_owns_input() && !(held_buttons & HUNTER_ZL)) {
@@ -4906,6 +4954,27 @@ static bool charge_step(Word actor)
     return true;
 }
 
+static bool charge_jump_landing_follow(Word actor, enum Input input,
+    uint16_t heading, bool directed, float frame)
+{
+    if (input != INPUT_TACKLE && input != INPUT_STEP) return false;
+    if (!preview_actor(actor) || !landed(actor) || menu_owns_input() ||
+        (FIELD(uint16_t, actor, BUTTONS_HELD) & HUNTER_ZL)) return false;
+    if (FIELD(uint16_t, actor, ACTION_GROUP) != 16 ||
+        FIELD(uint16_t, actor, MOTION) != 0x595 ||
+        !charge_jump_landing_done) return false;
+        forge_log(1, "[rise-lance] charge jump landing follow: input=%u frame=%.1f action=%u motion=0x%x",
+            (unsigned)input, (double)frame,
+        (unsigned)FIELD(uint16_t, actor, ACTION_NO),
+        (unsigned)FIELD(uint16_t, actor, MOTION));
+    ground.count = 0;
+    ground.move = NONE;
+    ground.buffered = input;
+    ground.direction = heading;
+    ground.directed = directed;
+    return follow_move(actor, input);
+}
+
 static bool guard_follow_now(Word actor, enum Input input, uint16_t direction, bool directed)
 {
     ground.actor = 0;
@@ -5388,7 +5457,12 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
                  * not carry an in-air mashed X/A into another attack. */
                 forge_log(1, "[rise-lance] charge jump landing: attack -> no extra landing thrust frame=%.1f", frame);
                 charge_jump_attacked = false;
-                charge_jump_follow = WAIT;
+                /* 2.0.216: keep shield tackle / guard dash through the
+                 * landing so a late press can still chain; mashed X/A and
+                 * other inputs are discarded here to preserve 2.0.206. */
+                if (charge_jump_follow != INPUT_TACKLE &&
+                    charge_jump_follow != INPUT_STEP)
+                    charge_jump_follow = WAIT;
                 charge_jump_mute_sound_actor = actor;
                 charge_jump_mute_sound_ttl = 90;
             } else {
@@ -5397,6 +5471,22 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
                  * resume the charge for another turn / jump. */
                 forge_log(1, "[rise-lance] charge jump landing: no attack -> dash loop frame=%.1f", frame);
                 charge_jump_follow = WAIT;
+            }
+        }
+        if (charge_jump_follow == INPUT_TACKLE ||
+            charge_jump_follow == INPUT_STEP) {
+            if (charge_jump_landing_follow(actor, charge_jump_follow,
+                    charge_jump_follow_direction, charge_jump_follow_directed,
+                    frame)) {
+                charge_jump_follow = WAIT;
+                charge_jump_follow_direction = 0;
+                charge_jump_follow_directed = false;
+                /* The auto ground-thrust clip was replaced, so its deferred
+                 * weapon-sound mute must not silence the shield tackle/guard
+                 * dash that is starting instead. */
+                charge_jump_mute_sound_actor = 0;
+                charge_jump_mute_sound_ttl = 0;
+                return 0;
             }
         }
     }

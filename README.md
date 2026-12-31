@@ -8,7 +8,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 - 游戏：MHGU / XX 1.4.0
 - 环境：MHGU Recomp（Forge 2.0.0 ABI）；主要在 Android Recomp 实机验证，PC Recomp 未实测
 - 插件显示名 / 安装目录：`riseLance: Unbound Edition` / `riseLance_unbound_edition`（NRO：`rise_lance_preview.nro`）
-- 当前版本：**2.0.215**（品牌与安装名称改名；玩法与 2.0.214 相同）
+- 当前版本：**2.0.216**（落地盾撞/防御冲刺接续、连续坡度判定修正）
 - 仓库：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition>
 - 最新 Release：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition/releases/latest>
 - 完整改动记录：[说明.txt](说明.txt)
@@ -50,6 +50,8 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
   - 冲刺步 F0～F5 保持早和弦当帧取消；
   - F14 起完整 ZR+X+A 与普通 X/A 使用同一预输入，缓存到 F35/F36 释放；
   - 已误出盾击/飞身跃入后，完整人车和弦仍可在其预输入前当帧转人车。
+- **人车跳起刺完 / 下高台腾空刺落地后**：ZR+X 盾撞（或当前书的防御冲刺）可以直接接续，
+  不必等回普通地面刺；空中的 X/A 仍不会被自动带成第二段地面刺。
 - **垫步接防御冲刺**：早段保持连携态相对方向；只有垫步动画视觉收尾段才改为自由态，按左摇杆方向走 DASH_F。先 ZR 进入精防、再按 X 的情况也使用同一个视觉尾段分界；早段不会误变自由。
 - **任意动作接精防**：通过统一的 guard 入口进入精准防御，左摇杆可选择精防朝向；区分空精防与成功精防的重按窗口，不破坏原来的连携朝向。
 - **绝对回避 / 绝对准备**：收刀状态也能用 ZL+X / ZL+A 发动，按左摇杆方向位移；后续 X 方向拔刀攻击、ZR 方向直出拔刀防御（按书普通/精防）继续可用。
@@ -73,6 +75,8 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
   - 后撤步平地和真实落差分开判断，不再空中悬停播完整段；
   - 拔刀攻击/绝对艺术接出的下台阶攻击也会在落差前转入正确腾空；
   - 冲刺步上台阶、切书闪避、收尾 B 键等路径修复漏动作和误动作。
+  - 连续坡面不再被“高台阶/悬崖”探针误判：探测会检查到候选点之间是否存在连续
+    中间地面；真实台阶/落崖仍按原逻辑处理，不会把普通上/下坡触发成腾空。
 - **落地**：冲刺步跳跃落地不再自动补一段地面刺；同时静音原版自动补上的地面刺武器音，避免多余音效。
 - **输入冲突与残留**：修复骑乘结束/切书后残留脸键触发错误人车、切书期间串招、ZL+X 与 ZL+X+A 误判、防御冲刺/垫步中切书和取消节点的边界问题。
 
@@ -104,7 +108,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 启动日志应看到：
 
 ```text
-[rise-lance] riseLance Unbound build 2.0.215 loaded: base=0x00200000
+[rise-lance] riseLance Unbound build 2.0.216 loaded: base=0x00200000
 ```
 
 常用功能日志：

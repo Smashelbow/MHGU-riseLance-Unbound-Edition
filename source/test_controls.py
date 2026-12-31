@@ -274,7 +274,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 215), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 216), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -703,6 +703,11 @@ def main() -> int:
     assert "charge jump attack input: action=%u motion=0x%x frame=%.1f physics=%u" in ground
     assert "charge jump late attack: heading=%u action=%u motion=0x%x frame=%.1f" in ground
     assert "charge jump landing: attack -> no extra landing thrust frame=%.1f" in ground
+    assert "static bool charge_jump_landing_follow(Word actor, enum Input input," in ground
+    assert "if (input != INPUT_TACKLE && input != INPUT_STEP) return false;" in ground
+    assert "charge jump landing follow: input=%u frame=%.1f action=%u motion=0x%x" in ground
+    assert "if (charge_jump_follow != INPUT_TACKLE &&" in ground
+    assert "charge_jump_landing_follow(actor, charge_jump_follow," in ground
     assert "static Word charge_jump_mute_sound_actor;" in ground
     assert "static uint8_t charge_jump_mute_sound_ttl;" in ground
     assert "charge_jump_mute_sound_ttl = 90;" in ground
@@ -1092,7 +1097,7 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.215 loaded" in style
+    assert "riseLance Unbound build 2.0.216 loaded" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style
@@ -1429,6 +1434,10 @@ def main() -> int:
     assert "static float lance_sine(uint16_t heading)" in ground
     assert "static uint16_t step_move_facing(Word actor)" in ground
     assert "static bool probe_high_step_ahead(Word actor, uint16_t direction, float *height," in ground
+    assert "static const float slope_samples[2] = {0.5f, 0.75f};" in ground
+    assert "mid_found && mid_up > y + 8.f && mid_up < up - 8.f" in ground
+    assert "mid_found && y - mid_below > 8.f &&" in ground
+    assert "y - mid_below < slope_drop - 8.f" in ground
     assert "static bool probe_upper_surface_ahead" not in ground
     assert "ground.step_direction = step_move_facing(actor);" in ground
     assert "float travel2 = dx * dx + dz * dz;" in ground

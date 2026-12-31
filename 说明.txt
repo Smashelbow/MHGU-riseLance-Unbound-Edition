@@ -7,9 +7,38 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.215（等待长时间游玩确认；玩法与 2.0.214 相同）。
+2.0.216（等待长时间游玩确认；含落地盾撞接续与连续坡度修正）。
 
-本版为 2.0.215（品牌更名：riseLance: Unbound Edition；玩法与 2.0.214 相同）：
+本版为 2.0.216（人车/下高台腾空刺落地后可接盾撞/防御冲刺；连续坡度不再误判腾空）：
+- 用户附 log(139)、log(140)：
+  * log139：人车跳起刺完 / 下高台腾空刺落地后按 ZR+X 盾撞，`charge_jump_follow`
+    已记录 `input=9`（INPUT_TACKLE），但 2.0.206 清掉落地 follow 消费后从未执行，
+    随后原生自动接普通 MID，所以接不了盾撞。
+  * log140：在非台阶的连续坡面上，HOP_F 的 `high step ahead`（height=127.9~156.8，
+    dist=64/128）和 `cliff ahead -> action38`（drop=30.1~36.7，dist=128/160）
+    被误判为真实台阶/悬崖，触发不应有的腾空/climb handoff。
+① 人车/下高台腾空刺落地后接盾撞（ground.inc）：
+  * 2.0.206 不恢复自动 LAND_THRUST、不把空中乱按的 X/A 带成地面刺，这个约束保持。
+  * 在落地事件（motion0x595 frame>=12）只保留 `INPUT_TACKLE / INPUT_STEP` 两种
+    防御入口，其余空中 follow（含 MID/HIGH）照旧清掉。
+  * 新增 `charge_jump_landing_follow`：落地后若队列为盾撞/防御冲刺，就把动作转换
+    为当前书对应的 TACKLE 或 DASH（用输入时方向），日志
+    `charge jump landing follow: input=... frame=... action=... motion=0x...`；
+    成功接续时同时清掉原自动地面刺的武器音静音标记，避免把盾撞音也静音。
+  * 覆盖人车 B 跳刺和 action38 下高台腾空刺两条路径（都经过同一 0x596/0x595 链）。
+② 连续坡度不再误触发腾空（ground.inc）：
+  * `probe_high_step_ahead` 与 `probe_cliff_ahead` 增加中间地面检查
+    （slope_samples 0.5/0.75）：若到候选台阶/悬崖的中间距离已存在介于脚下与
+    目标高度之间的地面，判为连续坡面并跳过该候选。
+  * 真实台阶/悬崖仍会命中（中间地面缺失/仍为低处或已是顶面）；真实高差像
+    log140 的 1814.5/129.3 仍走原 action38 路径。只改候选筛选，不改 action137/
+    action38 的真实执行逻辑。
+③ 2.0.215 的品牌更名及 2.0.214 及更早功能全部保留。
+- 2.0.216 测试/哈希：ABI(2,0,216)、启动 `riseLance Unbound build 2.0.216 loaded`；
+  build/test/reloc PASS（relative=73 absolute=0 global=0 jump=15，88处写入）。
+  NRO 548,864 字节，SHA-256
+  `d7d7e2912b6befc7311888f25734812261a75902a1aa01c99c3fcc779993a759`；ARC未改。
+2.0.215 的内容（保留）：
 - 用户要求项目名/品牌标榜“自由”主旨，确定使用 **riseLance: Unbound Edition**
   （Unbound Edition 拼写正确）；GitHub 仓库名加入 Unbound Edition。
 ① 品牌 / 显示名 / 安装包：
@@ -4214,6 +4243,19 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
      - 待用户实机确认：人车终结刺主段第28帧即可预输入（`charge finish queued`），
        第44帧 `charge finish follow` 取消后摇；盾牌冲锋 A 突刺后续第36帧
        接收、第66帧取消，推杆移动取消第86帧；应比旧版稍跟手。
+   · 2.0.216 落地盾撞接续 + 连续坡度不误判：
+     用户log(139)：人车跳跃刺完/下高台腾空刺落地接盾撞，日志`charge jump follow
+     queued: input=9 motion=0x595 frame=18.0`但从未执行；2.0.206清掉落地follow
+     消费后未恢复消费。2.0.216在落地事件仅保留INPUT_TACKLE/INPUT_STEP，其余
+     X/A等照旧丢弃防止自动LAND_THRUST；新增charge_jump_landing_follow在
+     0x595落地后（frame>=12）消费盾撞/防御冲刺并清静音标记，日志charge jump
+     landing follow。覆盖charge jump与high cliff action38同链。用户log(140)：
+     连续坡面上HOP_F high step ahead(height127.9~156.8/dist64/128)与cliff
+     ahead drop30.1~36.7/dist128/160误触发腾空。probe_high_step_ahead和
+     probe_cliff_ahead增加0.5/0.75中间地面检查拒绝连续坡面；真实台阶/悬崖路径
+     保留。测试新增landing follow/静音清理/坡面采样断言；ABI(2,0,216)、启动
+     riseLance Unbound 2.0.216 loaded；build/test/reloc PASS；NRO 548,864 /
+     d7d7e2912b6befc7311888f25734812261a75902a1aa01c99c3fcc779993a759；ARC未改。
    · 2.0.215 品牌更名 riseLance: Unbound Edition：
      用户要求项目名标榜“自由”主旨，确定使用 riseLance: Unbound Edition（Unbound
      Edition 拼写正确），GitHub 仓库名 MHGU-riseLance-Unbound-Edition。插件显示名
@@ -8550,9 +8592,9 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 NRO：
   大小 544768 字节
-  module id: MHGU.Lance.P13.zrguard215
-  onLoad: Forge 2.0.215，插件名「riseLance: Unbound Edition」
-  SHA-256: 99c767ca9f619047ff49fc9c56ef4e0138fb68a671b474af910e884557df7574
+  module id: MHGU.Lance.P13.zrguard216
+  onLoad: Forge 2.0.216，插件名「riseLance: Unbound Edition」
+  SHA-256: d7d7e2912b6befc7311888f25734812261a75902a1aa01c99c3fcc779993a759
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节
