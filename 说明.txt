@@ -7,7 +7,47 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.225（2.0.224 全部内容 + 垫步单次耐力消耗翻倍至160；正式版默认编译移除全部日志）。
+2.0.226（2.0.225 全部内容 + 冲刺步耐力与垫步相同160并锁耐、力量防御耗耐×3、空中人车命中标记修复；为复现悬崖切书跳步问题日志已重新打开）。
+
+本版为 2.0.226（冲刺步耐力 + 力量防御×3 + 空中人车命中修复 + 日志恢复）：
+- 用户反馈：
+  「冲刺步的耐力消耗应该跟垫步一样。力量防御的消耗改成现在的3倍。突进中跳起来
+  依然没有攻击判定。要跟在地上突进时一样有。把日志打印开回来，我要复现悬崖上用
+  切书跳步没触发跳崖的现象给你看」。
+- ① 冲刺步（DASH_F/L/R/B）耐力与垫步一样：
+  * 旧代码 `if (dash) stamina(actor,-25.f)` 走r1=0（实际只扣25*dt，近乎免费）。
+    2.0.226 改为 stamina_instant(actor,-160.f)，与垫步同为160，并同样在动作期间锁耐、
+    结束时恢复。新增日志 `dash stamina cost: move=... before=... after=...`。
+  * 通用锁耐字段由 hop_stamina_cap 改为 stamina_hold_cap/live，helper 改为
+    hold_move_stamina，对 is_hop 或 DASH_F..DASH_B 生效；clear_ground解除。
+  * SHIELD_RUN(人车)等其它动作的耐力未动。
+- ② 力量防御耗耐改为现在的3倍：
+  * 2.0.223~2.0.225 每60Hz帧1.0（满600约10秒），本版改3.0（约180/秒，满600约
+    3.33秒见底）。递减cap/原生更低跟随/耗尽POWER_END不变；drain日志仍每约100点一条。
+- ③ 突进跳起仍无攻击判定（2.0.223/224/225 并未真正生效）：
+  * 查log140/142：所有 `charge jump chain start` 在motion=0x598，但整份日志
+    `post-jump charge rejump` 为0次；说明第一次B+前跳是原版引擎自己进入
+    action42/0x598，没有走我们charge_step的分支。2.0.223的空中hit要求
+    `charge_air_actor==actor`，而标记只在该分支设置，所以marker始终为0，
+    charge_air_hit_begin从未被调用——判定自然没出现。
+  * 2.0.226在steer_charge_jump首次观察到motion==0x598的链起点时设置
+    charge_air_actor=actor/charge_air_ttl=180；现在原生跳和mod跳都能标记。
+    其余空中hit逻辑保留：0x598且physics2/未落地时每帧刷新row8、MV=ceil(4*11/5)=9、
+    HIT_STOP=4、HIT_TIME=120、HIT_ENABLE=1；进入0x596/0x595/落地关闭，不叠双份。
+  * 实机看日志应出现 `charge jump aerial dash hit start` / `hit end`；若仍无伤害，
+    下一步查row8/原生HDP覆盖或把hit延长进0x596。
+- ④ 日志已重新打开（本版为定位问题用）：
+  * 使用 `build_lance.py --logs` 构建（LANCE_VERBOSE_LOGS=1），NRO 557,056字节；
+    启动会看到 `[rise-lance] riseLance Unbound build 2.0.226 loaded`，并恢复
+    hop/dash stamina、charge jump aerial dash hit、power guard drain、field history、
+    terrain drop、swap evade 等全部日志，供复现「悬崖上用切书跳步没触发跳崖」。
+  * 默认静默构建（不加--logs）仍然可用，2.0.225正式版即静默版；本次2.0.226
+    特意发布带日志构建，便于你复现。后续调试完要出正式版时再默认静默构建。
+  * 本次未改切书跳步/悬崖逻辑，只把日志打开等待你的复现日志。
+- 测试/哈希：ABI(2,0,226)、`riseLance Unbound build 2.0.226 loaded`（--logs版）；
+  build/test/reloc PASS（relative=73 absolute=0 global=0 jump=15，88处写入）；
+  NRO 557,056字节，SHA-256
+  `ffc26a79e2e7fd68a8b882001bfe5c22529fc518ea0cc0cb965ae8e32cadde14`；ARC未改。
 
 本版为 2.0.225（垫步消耗翻倍 + 正式版静默日志）：
 - 用户反馈（build 2.0.224 实机确认「基本好了」）：
@@ -4573,6 +4613,21 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
       stick±45°/137/138选择。测试新增常量/旧条件不存在/新条件断言；ABI(2,0,222)、
       启动 riseLance Unbound build 2.0.222 loaded；build/test/reloc PASS；NRO 552,960
       / 17108a48c44269969e91eba4face638f1d8b634e65e88d2795bcd8a2bf48c2ec；ARC未改。
+   · 2.0.226 冲刺步耐力同垫步 + 力量防御×3 + 空中人车命中标记修复 + 日志恢复：
+      用户要求冲刺步(guard dash)耐力与垫步一样、力量防御耗耐×3、修「突进跳起
+      仍无攻击判定」、并把日志打开以便复现悬崖切书跳步不跳崖。①dash由旧的
+      stamina(-25, r1=0)改为stamina_instant(-160)，与hop同额并共享stamina_hold
+      cap/live（字段/helper从hop_stamina_*更名为stamina_hold_* / hold_move_stamina，
+      对is_hop或DASH_F..DASH_B锁耐）；新增dash stamina cost日志；SHIELD_RUN等不动。
+      ②力量防御每60Hz帧1.0→3.0（满600约3.33秒），cap/原生更低/耗尽不变。
+      ③查log140/142所有0x598 chain start而post-jump charge rejump=0：第一次
+      B+前起跳由引擎直接进入action42/0x598，不走charge_step分支，故2.0.223的
+      marker未设置，charge_air_hit_begin从未运行。2.0.226在链起点看到motion0x598
+      即arm charge_air_actor/TTL180；原row8/MV9/stop4/0x598 physics2逻辑保留，
+      hit start/end日志可验证。按X仍转0x596。④本版用build_lance.py --logs构建，
+      日志全部恢复，NRO557,056字节；默认静默构建仍保留；未改切书跳步/悬崖逻辑。
+      ABI(2,0,226)，build/test/reloc PASS（jump15，88写入），NRO 557,056
+      / ffc26a79e2e7fd68a8b882001bfe5c22529fc518ea0cc0cb965ae8e32cadde14；ARC未改。
    · 2.0.225 垫步消耗翻倍 + 正式版静默日志：
       用户实机确认2.0.224「基本好了」，但垫步感觉仍是原版一半，要求翻倍并在正式版
       不再输出log，且以后需要改时才重新开日志。①stamina_instant(hop)由-80改为-160，
@@ -9056,9 +9111,9 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 NRO：
   大小 552960 字节
-  module id: MHGU.Lance.P13.zrguard225
-  onLoad: Forge 2.0.225，插件名「riseLance: Unbound Edition」
-  SHA-256: dcad5f27c4c70bc8a317b6cd68caf61d135ba953598b0277ec9f6b36428dba17
+  module id: MHGU.Lance.P13.zrguard226
+  onLoad: Forge 2.0.226，插件名「riseLance: Unbound Edition」
+  SHA-256: ffc26a79e2e7fd68a8b882001bfe5c22529fc518ea0cc0cb965ae8e32cadde14
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节

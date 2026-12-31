@@ -378,8 +378,8 @@ static struct {
     float sky_origin, sweep_charge;
     uint16_t spiral_to;
     uint16_t hop_heading;
-    float hop_stamina_cap;
-    bool hop_stamina_cap_live;
+    float stamina_hold_cap;
+    bool stamina_hold_live;
     uint16_t step_direction;
     float step_x, step_z, step_frame, step_forward, step_peak;
     uint8_t step_slow;
@@ -1660,7 +1660,7 @@ static void clear_ground(Word actor)
     if (in_carrier(actor)) FIELD(Word, actor, ACTION_FLAGS) &= ~(GUARD_FLAG | ARMOR_FLAG);
     ground.actor = 0;
     ground.move = NONE;
-    ground.hop_stamina_cap_live = false;
+    ground.stamina_hold_live = false;
 }
 
 static void stamina(Word actor, float amount)
@@ -1678,20 +1678,21 @@ static void stamina_instant(Word actor, float amount)
     ((SpendStamina)(uintptr_t)(base + 0x2a3e50))(actor, 1, amount);
 }
 
-/* 2.0.224: the game's natural stamina recovery refilled a large part of the
- * hop's cost while the custom hop clip was still playing (log147 then:
- * 600->520, then 582 before the very next hop).  A native dodge does not
- * recover stamina during the roll, so pin the post-cost value until ground
- * clears.  Recovery resumes normally once the hop ends.  2.0.225 doubles
- * the cost to 160; the same cap covers it. */
-static void hold_hop_stamina(Word actor)
+/* 2.0.224/2.0.226: natural stamina recovery refilled a large part of the
+ * hop/guard-dash cost while the custom movement clip was still playing
+ * (log147 then: 600->520, then 582 before the very next hop).  Native dodges
+ * do not recover during the roll, so pin the post-cost value until ground
+ * clears.  Recovery resumes normally once the move ends.  Both hops and
+ * guard dashes now pay 160 through the native immediate-cost entry. */
+static void hold_move_stamina(Word actor)
 {
-    if (!ground.hop_stamina_cap_live || !is_hop(ground.move)) return;
+    bool dash = ground.move >= DASH_F && ground.move <= DASH_B;
+    if (!ground.stamina_hold_live || (!is_hop(ground.move) && !dash)) return;
     float current = FIELD(float, actor, STAMINA);
-    if (current > ground.hop_stamina_cap)
-        FIELD(float, actor, STAMINA) = ground.hop_stamina_cap;
+    if (current > ground.stamina_hold_cap)
+        FIELD(float, actor, STAMINA) = ground.stamina_hold_cap;
     else
-        ground.hop_stamina_cap = current;
+        ground.stamina_hold_cap = current;
 }
 
 static bool play_lance_motion(Word actor, unsigned slot, float start, float speed, unsigned blend)
@@ -1770,17 +1771,27 @@ static bool begin_move_at(Word actor, enum Move move, unsigned count, unsigned b
     if (is_swap_move(move)) FIELD(uint8_t, actor, HIT_ENABLE) = 0;
     if (motion->guard_end) FIELD(Word, actor, ACTION_FLAGS) |= GUARD_FLAG;
     if (move == CHARGE || move == SWEEP) FIELD(Word, actor, ACTION_FLAGS) |= ARMOR_FLAG;
-    if (dash) stamina(actor, -25.f);
+    if (dash) {
+        float dash_stamina_before = FIELD(float, actor, STAMINA);
+        /* 2.0.226: the guard dash ("冲刺步") has the same 160-point cost and
+         * in-move recovery hold as the hop. */
+        stamina_instant(actor, -160.f);
+        ground.stamina_hold_cap = FIELD(float, actor, STAMINA);
+        ground.stamina_hold_live = true;
+        forge_log(1, "[rise-lance] dash stamina cost: move=%u before=%.1f after=%.1f",
+            (unsigned)move, (double)dash_stamina_before,
+            (double)FIELD(float, actor, STAMINA));
+    }
     if (move == SHIELD_RUN) stamina(actor, -5.f);
     if (is_hop(move)) {
         call(0x2a6844, actor, 0, 0, 0);
         float hop_stamina_before = FIELD(float, actor, STAMINA);
         /* 2.0.225: after 2.0.224's recovery lock, the user judged the 80
-         * point cost to be about half the native evade cost.  Double it to
-         * 160 per hop, still through the native immediate-cost entry. */
+         * point cost to be about half the native evade cost and doubled it
+         * to 160; 2.0.226 keeps that cost for both hops and guard dashes. */
         stamina_instant(actor, -160.f);
-        ground.hop_stamina_cap = FIELD(float, actor, STAMINA);
-        ground.hop_stamina_cap_live = true;
+        ground.stamina_hold_cap = FIELD(float, actor, STAMINA);
+        ground.stamina_hold_live = true;
         forge_log(1, "[rise-lance] hop stamina cost: move=%u before=%.1f after=%.1f",
             (unsigned)move, (double)hop_stamina_before,
             (double)FIELD(float, actor, STAMINA));
@@ -3405,7 +3416,7 @@ static void swap_extra_update(float dt)
 static void update_ground(Word actor)
 {
     enum Move move = ground.move;
-    if (ground.hop_stamina_cap_live) hold_hop_stamina(actor);
+    if (ground.stamina_hold_live) hold_move_stamina(actor);
     if (move != SHIELD_RUN) shield_charge_steer_logged = false;
     const struct Motion *motion = &ground_motions[move];
     float frame = FIELD(float, actor, MOTION_FRAME);
@@ -3813,10 +3824,11 @@ static void update_ground(Word actor)
         float power_stamina = FIELD(float, actor, STAMINA);
         float power_cap = power_guard_drain_cap;
         if (power_stamina < power_cap) power_cap = power_stamina;
-        /* 2.0.223: 0.35/frame (about 21/s, 28.6s from a full 600 field) was
-         * effectively free in real fights.  One internal point per 60Hz
-         * frame drains 60/s: the full 600 lasts about 10 seconds. */
-        power_cap -= 1.f * power_step;
+        /* 2.0.223/2.0.225: 0.35/frame was effectively free; 1.0/frame made
+         * the full 600 field last about 10 seconds.  The user confirmed that
+         * was sane and 2.0.226 asks for three times this drain: 3.0 per
+         * 60Hz frame, so the full field lasts about 3.3 seconds. */
+        power_cap -= 3.f * power_step;
         if (power_cap < 0.f) power_cap = 0.f;
         power_guard_drain_cap = power_cap;
         FIELD(float, actor, STAMINA) = power_cap;
@@ -4372,6 +4384,15 @@ static void steer_charge_jump(Word actor)
             charge_jump_follow_direction = 0;
             charge_jump_follow_directed = false;
             charge_attack_frame_actor = 0;
+            /* 2.0.226: the first B jump from the native charge loop is
+             * performed by the engine, not by charge_step's post-jump
+             * branch, so that branch's marker never armed the 2.0.223 air
+             * hit.  Watching the 0x598 chain itself covers both native and
+             * mod-issued jumps; action38's 0x597 chain never enters here. */
+            if (motion == 0x598) {
+                charge_air_actor = actor;
+                charge_air_ttl = 180;
+            }
             forge_log(1, "[rise-lance] charge jump chain start: state=16 action=%u motion=0x%x frame=%.1f landed=%u physics=%u air=0x%x",
                 (unsigned)FIELD(uint16_t, actor, ACTION_NO),
                 (unsigned)FIELD(uint16_t, actor, MOTION),

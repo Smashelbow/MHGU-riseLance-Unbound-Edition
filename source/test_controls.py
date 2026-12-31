@@ -282,7 +282,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 225), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 226), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -704,6 +704,7 @@ def main() -> int:
     assert "charge thrust start: action=%u motion=0x570 frame=%.1f landed=%u physics=%u air=0x%x" in ground
     assert "FIELD(uint16_t, actor, MOTION) != 0x570" in ground
     assert "charge jump chain start: state=16 action=%u motion=0x%x frame=%.1f landed=%u physics=%u air=0x%x" in ground
+    assert "2.0.226: the first B jump from the native charge loop is" in ground
     assert "FIELD(uint16_t, actor, MOTION) == 0x598" in ground
     assert "FIELD(uint16_t, actor, MOTION) == 0x596" in ground
     assert "FIELD(uint16_t, actor, MOTION) == 0x595" in ground
@@ -1135,7 +1136,8 @@ def main() -> int:
     assert "power guard stamina drain start: stamina=%.1f" in ground
     assert "float power_cap = power_guard_drain_cap;" in ground
     assert "if (power_stamina < power_cap) power_cap = power_stamina;" in ground
-    assert "power_cap -= 1.f * power_step;" in ground
+    assert "power_cap -= 3.f * power_step;" in ground
+    assert "power_cap -= 1.f * power_step;" not in ground
     assert "power_cap -= .35f * power_step;" not in ground
     assert "power guard stamina drain: frame=%.1f stamina=%.1f" in ground
     assert "FIELD(float, actor, STAMINA) = power_cap;" in ground
@@ -1147,14 +1149,17 @@ def main() -> int:
     assert "stamina_instant(actor, -160.f);" in ground
     assert "stamina_instant(actor, -80.f);" not in ground
     assert "hop stamina cost: move=%u before=%.1f after=%.1f" in ground
-    assert "float hop_stamina_cap;" in ground
-    assert "bool hop_stamina_cap_live;" in ground
-    assert "static void hold_hop_stamina(Word actor)" in ground
-    assert "if (ground.hop_stamina_cap_live) hold_hop_stamina(actor);" in ground
-    assert "ground.hop_stamina_cap = FIELD(float, actor, STAMINA);" in ground
-    assert "ground.hop_stamina_cap_live = true;" in ground
-    assert "ground.hop_stamina_cap_live = false;" in ground
-    assert "if (current > ground.hop_stamina_cap)" in ground
+    assert "dash stamina cost: move=%u before=%.1f after=%.1f" in ground
+    assert "2.0.226: the guard dash" in ground
+    assert "float stamina_hold_cap;" in ground
+    assert "bool stamina_hold_live;" in ground
+    assert "static void hold_move_stamina(Word actor)" in ground
+    assert "if (ground.stamina_hold_live) hold_move_stamina(actor);" in ground
+    assert "ground.stamina_hold_cap = FIELD(float, actor, STAMINA);" in ground
+    assert "ground.stamina_hold_live = true;" in ground
+    assert "ground.stamina_hold_live = false;" in ground
+    assert "if (current > ground.stamina_hold_cap)" in ground
+    assert "hop_stamina_cap" not in ground
     assert "unsigned book_chord = HUNTER_ZL | HUNTER_X | HUNTER_A;" in ground
     assert "book_switch_pending = true;" in ground
     assert "active_book = book_switch_target & 1u;" in ground
@@ -1187,13 +1192,13 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.225 loaded" in style
+    assert "riseLance Unbound build 2.0.226 loaded" in style
     assert "#define LANCE_VERBOSE_LOGS 0" in style
     assert "#define forge_log(...) do { if (LANCE_VERBOSE_LOGS) forge_log(__VA_ARGS__); } while (0)" in style
     build_script = (ROOT / "build_lance.py").read_text(encoding="utf-8")
     assert 'verbose_logs = "--logs" in sys.argv[1:]' in build_script
     assert '"-DLANCE_VERBOSE_LOGS=1"' in build_script
-    assert "if (bound_actor && ground.hop_stamina_cap_live) hold_hop_stamina(bound_actor);" in style
+    assert "if (bound_actor && ground.stamina_hold_live) hold_move_stamina(bound_actor);" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style
