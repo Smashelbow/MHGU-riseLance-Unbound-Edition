@@ -274,8 +274,8 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 214), (major, minor, patch)
-    assert name == "riseLance 曙光长枪 P13", name
+    assert (major, minor, patch) == (2, 0, 215), (major, minor, patch)
+    assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
 
@@ -626,7 +626,7 @@ def test_chord_edge_tracking() -> None:
 
 
 def test_swap_fx_assets() -> None:
-    forge = Path(r"C:\gu\mods\riseLance\romfs\nativeNX\arc\forge")
+    forge = Path(r"C:\gu\mods\riseLance_unbound_edition\romfs\nativeNX\arc\forge")
     expected = {
         "rise_lance_rise_audio.arc": (
             "6cbb6241064c500372a588de6eb5fa43ddc11f2224296137254b03f1dd5b79bb", 279719
@@ -1092,7 +1092,7 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "P13 ZR-control build 2.0.214 loaded" in style
+    assert "riseLance Unbound build 2.0.215 loaded" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style

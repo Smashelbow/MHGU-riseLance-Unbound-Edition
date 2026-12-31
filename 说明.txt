@@ -1,4 +1,4 @@
-riseLance · 曙光长枪 P13 · ZR 防御 / R 自动收刀 / 原版反击派生 / 红蓝书
+riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红蓝书
 ==============================================================
 
 基于 Bawts/MHGU-Mod @ 597c7d3 的「曙光长枪」P13。
@@ -7,9 +7,30 @@ riseLance · 曙光长枪 P13 · ZR 防御 / R 自动收刀 / 原版反击派生
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.214（等待长时间游玩确认）。
+2.0.215（等待长时间游玩确认；玩法与 2.0.214 相同）。
 
-本版为 2.0.214（收刀状态可以使用绝对回避/绝对准备）：
+本版为 2.0.215（品牌更名：riseLance: Unbound Edition；玩法与 2.0.214 相同）：
+- 用户要求项目名/品牌标榜“自由”主旨，确定使用 **riseLance: Unbound Edition**
+  （Unbound Edition 拼写正确）；GitHub 仓库名加入 Unbound Edition。
+① 品牌 / 显示名 / 安装包：
+  * 插件显示名：`riseLance: Unbound Edition`；
+  * 启动日志：`[rise-lance] riseLance Unbound build 2.0.215 loaded: base=...`；
+  * GitHub 仓库：`Smashelbow/MHGU-riseLance-Unbound-Edition`；
+  * 游戏内 mod 文件夹：`riseLance_unbound_edition`（去掉 MHGU 前缀）；
+  * 压缩包：`riseLance_unbound_edition.zip`，顶层目录
+    `riseLance_unbound_edition/`；
+  * 内部 NRO 文件名 `rise_lance_preview.nro`、5 个 ARC 文件名、module id
+    `MHGU.Lance.P13.zrguard215` 以及所有 `savedata:/rise_lance_*.bin` 路径保持
+    不变，旧存档可继续使用；安装时请先移走旧的 `mods/riseLance`，不要把新
+    `mods/riseLance_unbound_edition` 与旧文件夹同时保留。
+② 2.0.214 及更早功能全部保留（收刀绝对回避/绝对准备、人车/横扫晚到转换、垫步
+   视觉尾段自由冲刺步、防御冲刺人车预输入、精防摇杆朝向、静音 hook 等）；本版
+   只改项目/插件品牌、文件夹和压缩包名，不改变游戏行为。
+- 2.0.215 测试/哈希：ABI(2,0,215)、启动 `riseLance Unbound build 2.0.215 loaded`；
+  build/test/reloc PASS（relative=73 absolute=0 global=0 jump=15，88处写入）。
+  NRO 548,864 字节，SHA-256
+  `99c767ca9f619047ff49fc9c56ef4e0138fb68a671b474af910e884557df7574`；ARC未改。
+2.0.214 的内容（保留）：
 - 用户要求：「把绝对回避改成收刀状态能用」。
 ①收刀状态使用绝对艺术：
   * `begin_lance_art` 原来在任何狩技启动前都要求 `DRAWN & 1`（已拔刀），导致
@@ -4193,6 +4214,16 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
      - 待用户实机确认：人车终结刺主段第28帧即可预输入（`charge finish queued`），
        第44帧 `charge finish follow` 取消后摇；盾牌冲锋 A 突刺后续第36帧
        接收、第66帧取消，推杆移动取消第86帧；应比旧版稍跟手。
+   · 2.0.215 品牌更名 riseLance: Unbound Edition：
+     用户要求项目名标榜“自由”主旨，确定使用 riseLance: Unbound Edition（Unbound
+     Edition 拼写正确），GitHub 仓库名 MHGU-riseLance-Unbound-Edition。插件显示名
+     改 riseLance: Unbound Edition；启动日志改 riseLance Unbound build 2.0.215
+     loaded；mod 文件夹与 zip 顶层目录改 riseLance_unbound_edition，zip 名
+     riseLance_unbound_edition.zip。内部 NRO/ARC 文件名、module id
+     MHGU.Lance.P13.zrguard215、savedata 路径保持不变；旧 mods/riseLance 需移除
+     避免重复。玩法与 2.0.214 相同（收刀绝对艺术等全部保留）。测试改流程路径与
+     ABI(2,0,215)、启动日志断言；build/test/reloc PASS；NRO 548,864 /
+     99c767ca9f619047ff49fc9c56ef4e0138fb68a671b474af910e884557df7574；ARC未改。
    · 2.0.214 收刀状态可以使用绝对回避/绝对准备：
      用户要求「把绝对回避改成收刀状态能用」。begin_lance_art原来在任何狩技启动
      前要求DRAWN&1，收刀时lance_art_request虽已放行绝对艺术请求，仍被begin_lance_art
@@ -7903,19 +7934,19 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
 
 安装
 ----
-整个 riseLance 文件夹放入：
-  /storage/emulated/0/gu/mods/riseLance/
+整个 riseLance_unbound_edition 文件夹放入：
+  /storage/emulated/0/gu/mods/riseLance_unbound_edition/
 
 正确层级：
-  mods/riseLance/romfs/nativeNX/plugins/rise_lance_preview.nro
-  mods/riseLance/romfs/nativeNX/arc/forge/rise_lance_preview.arc
-  mods/riseLance/romfs/nativeNX/arc/forge/rise_lance_audio.arc
-  mods/riseLance/romfs/nativeNX/arc/forge/rise_lance_rise_audio.arc
-  mods/riseLance/romfs/nativeNX/arc/forge/rise_lance_vfx_std.arc
-  mods/riseLance/romfs/nativeNX/arc/forge/rise_lance_vfx_data.arc
+  mods/riseLance_unbound_edition/romfs/nativeNX/plugins/rise_lance_preview.nro
+  mods/riseLance_unbound_edition/romfs/nativeNX/arc/forge/rise_lance_preview.arc
+  mods/riseLance_unbound_edition/romfs/nativeNX/arc/forge/rise_lance_audio.arc
+  mods/riseLance_unbound_edition/romfs/nativeNX/arc/forge/rise_lance_rise_audio.arc
+  mods/riseLance_unbound_edition/romfs/nativeNX/arc/forge/rise_lance_vfx_std.arc
+  mods/riseLance_unbound_edition/romfs/nativeNX/arc/forge/rise_lance_vfx_data.arc
 
-改完后重启游戏；不要再叠加旧的同名长枪 NRO。压缩包为 riseLance.zip，
-顶层目录为 riseLance/。
+改完后重启游戏；不要再叠加旧的同名长枪 NRO。压缩包为
+riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 诊断日志（用于确认新版确实加载、输入/收刀钩子确实生效）：
 [rise-lance] P13 ZR-control build 2.0.159 loaded: base=0x...
@@ -8519,9 +8550,9 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
 
 NRO：
   大小 544768 字节
-  module id: MHGU.Lance.P13.zrguard214
-  onLoad: Forge 2.0.214，插件名「riseLance 曙光长枪 P13」
-  SHA-256: 273c4f12f50d0a42c0c88e2af3023b8a081373f77ffdf530f7e1c713a69aa81c
+  module id: MHGU.Lance.P13.zrguard215
+  onLoad: Forge 2.0.215，插件名「riseLance: Unbound Edition」
+  SHA-256: 99c767ca9f619047ff49fc9c56ef4e0138fb68a671b474af910e884557df7574
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节

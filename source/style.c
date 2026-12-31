@@ -638,15 +638,15 @@ EXPORT void forge_onLoad(PluginInitParam *params)
 {
     params->major = 2;
     params->minor = 0;
-    params->patch = 214;
-const char plugin_name[] = "riseLance 曙光长枪 P13";
+    params->patch = 215;
+const char plugin_name[] = "riseLance: Unbound Edition";
     for (unsigned i = 0; i < sizeof(plugin_name); ++i) params->name[i] = plugin_name[i];
 }
 
 EXPORT void forge_onInit(void)
 {
     base = forge_mem_getMainTextAddr();
-        forge_log(1, "[rise-lance] P13 ZR-control build 2.0.214 loaded: base=0x%08x", base);
+        forge_log(1, "[rise-lance] riseLance Unbound build 2.0.215 loaded: base=0x%08x", base);
 }
 
 static void install(void)

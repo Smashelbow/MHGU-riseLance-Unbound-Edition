@@ -10,7 +10,7 @@
 - Pinned upstream commit used as the base: [`597c7d31aa67233be952427a057049e3134b70a4`](https://github.com/SolinLune/MHGU-Mod/commit/597c7d31aa67233be952427a057049e3134b70a4) (2026-12-24, authored by Bawts)
 - Upstream P13 readme and handoff notes were used as development references.
 
-`riseLance` is a community continuation of that P13 work. It is not an official upstream repository, and it is not endorsed by or affiliated with the original author or Capcom.
+`riseLance: Unbound Edition` is a community continuation of that P13 work. It is not an official upstream repository, and it is not endorsed by or affiliated with the original author or Capcom.
 
 ## What this repository contains
 

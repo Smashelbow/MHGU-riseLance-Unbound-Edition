@@ -1,14 +1,16 @@
-# riseLance · 曙光长枪
+# riseLance: Unbound Edition
+
+> 自由长枪 · 想接就接，操作随心
 
 MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。  
 以 Bawts（GitHub 当前账号 **SolinLune**）的 [MHGU-Mod · 曙光长枪 P13](https://github.com/SolinLune/MHGU-Mod) 为上游继续开发，把《怪物猎人 崛起：曙光》的长枪动作、红蓝书和狩技带进 MHGU，并围绕“想接就接、输入顺手”重做大量连携与手感。
 
 - 游戏：MHGU / XX 1.4.0
 - 环境：MHGU Recomp（Forge 2.0.0 ABI）；主要在 Android Recomp 实机验证，PC Recomp 未实测
-- 安装目录 / 插件：`riseLance`（NRO：`rise_lance_preview.nro`）
-- 当前版本：**2.0.214**
-- 仓库：<https://github.com/Smashelbow/MHGU-riseLance>
-- 最新 Release：<https://github.com/Smashelbow/MHGU-riseLance/releases/latest>
+- 插件显示名 / 安装目录：`riseLance: Unbound Edition` / `riseLance_unbound_edition`（NRO：`rise_lance_preview.nro`）
+- 当前版本：**2.0.215**（品牌与安装名称改名；玩法与 2.0.214 相同）
+- 仓库：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition>
+- 最新 Release：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition/releases/latest>
 - 完整改动记录：[说明.txt](说明.txt)
 
 > 本仓库是社区派生分支，不是上游官方仓库，也不代表原作者或 Capcom 的立场。
@@ -76,22 +78,22 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 
 ## 安装
 
-1. 从 [Releases](https://github.com/Smashelbow/MHGU-riseLance/releases/latest) 下载 `riseLance.zip`。
+1. 从 [Releases](https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition/releases/latest) 下载 `riseLance_unbound_edition.zip`。
 2. 解压到游戏 `mods` 目录，保持以下结构：
 
    ```text
-   mods/riseLance/说明.txt
-   mods/riseLance/romfs/nativeNX/plugins/rise_lance_preview.nro
-   mods/riseLance/romfs/nativeNX/arc/forge/rise_lance_preview.arc
-   mods/riseLance/romfs/nativeNX/arc/forge/rise_lance_audio.arc
-   mods/riseLance/romfs/nativeNX/arc/forge/rise_lance_rise_audio.arc
-   mods/riseLance/romfs/nativeNX/arc/forge/rise_lance_vfx_std.arc
-   mods/riseLance/romfs/nativeNX/arc/forge/rise_lance_vfx_data.arc
+   mods/riseLance_unbound_edition/说明.txt
+   mods/riseLance_unbound_edition/romfs/nativeNX/plugins/rise_lance_preview.nro
+   mods/riseLance_unbound_edition/romfs/nativeNX/arc/forge/rise_lance_preview.arc
+   mods/riseLance_unbound_edition/romfs/nativeNX/arc/forge/rise_lance_audio.arc
+   mods/riseLance_unbound_edition/romfs/nativeNX/arc/forge/rise_lance_rise_audio.arc
+   mods/riseLance_unbound_edition/romfs/nativeNX/arc/forge/rise_lance_vfx_std.arc
+   mods/riseLance_unbound_edition/romfs/nativeNX/arc/forge/rise_lance_vfx_data.arc
    ```
 
-   Android 常见路径为 `/storage/emulated/0/gu/mods/riseLance/`。
+   Android 常见路径为 `/storage/emulated/0/gu/mods/riseLance_unbound_edition/`。
 
-3. 如果设备上还有旧的 `mods/lance`，请移除，避免两个同名长枪 NRO 同时加载。
+3. 如果设备上还有旧的 `mods/lance` 或 `mods/riseLance`，请移除，避免两个同名长枪 NRO 同时加载。
 4. **NRO 与五个 ARC 必须一起更新**；不要只替换 NRO，也不要把本包和其他会改长枪动作的 NRO 叠加。
 5. 完全退出并重启游戏。之后在游戏内选择「曙光风格」，用红蓝书设置页配置两本书。
 
@@ -102,7 +104,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 启动日志应看到：
 
 ```text
-[rise-lance] P13 ZR-control build 2.0.214 loaded: base=0x00200000
+[rise-lance] riseLance Unbound build 2.0.215 loaded: base=0x00200000
 ```
 
 常用功能日志：
@@ -135,7 +137,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 README.md             这份项目介绍
 NOTICE.md             上游署名与许可状态
 说明.txt              完整版本历史、机制说明、哈希与日志
-romfs/                可直接放入 mods/riseLance/ 的运行文件
+romfs/                可直接放入 mods/riseLance_unbound_edition/ 的运行文件
 source/               本分支源码与生成头文件、测试/构建脚本
 ```
 
@@ -149,7 +151,7 @@ source/               本分支源码与生成头文件、测试/构建脚本
 
 ## English summary
 
-**riseLance** is a community continuation of Bawts/SolinLune's **MHGU-Mod / 曙光长枪 P13**, bringing Sunbreak-style Lance to Monster Hunter Generations Ultimate (MHGU / XX) on Recomp/Forge. It keeps the Rise-inspired guard, shield-charge/human-cart, Red/Blue book switcher, and two-slot Hunter Arts framework, then expands it with freer action chaining, responsive input handling, and a long list of combat-feel and state-machine fixes.
+**riseLance: Unbound Edition** is a community continuation of Bawts/SolinLune's **MHGU-Mod / 曙光长枪 P13**, bringing Sunbreak-style Lance to Monster Hunter Generations Ultimate (MHGU / XX) on Recomp/Forge. It keeps the Rise-inspired guard, shield-charge/human-cart, Red/Blue book switcher, and two-slot Hunter Arts framework, then expands it with freer action chaining, responsive input handling, and a long list of combat-feel and state-machine fixes.
 
 The project priority is **comfortable, expressive controls before numerical balance**: fix Rise mismatches first, make intended follow-ups actually connect, remove needless input latency, and only then discuss balance. If smoother controls make monsters feel weak, that is a monster/quest-strength issue, not a reason to put delays and arbitrary restrictions back into the controls.
 
