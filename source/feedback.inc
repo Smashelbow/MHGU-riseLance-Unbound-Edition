@@ -96,6 +96,15 @@ static Word lance_spawn_fx(Word actor, unsigned uid)
 
 static void lance_charge_flash(Word actor)
 {
+    /* 2.0.230: charge now flashes at 1/3, 2/3 and full.  End the previous
+     * flash before spawning the next so its proof cannot be lost. */
+    if (charge_flash.proof && charge_flash.actor == actor &&
+        charge_flash.manager == FIELD(Word, base, EFFECT_MANAGER) &&
+        charge_flash.area == FIELD(uint8_t, actor, 0x1054) &&
+        FIELD(Word, charge_flash.proof, 0) == base + 0x1731578) {
+        call(0x32a400, charge_flash.proof, 1, 0, 0);
+        charge_flash.proof = 0;
+    }
     // w03_000 group 2 UID 501 shares the Hammer's cm001_500 orange group.
     charge_flash.proof = lance_spawn_fx(actor, LANCE_CHARGE_ORANGE);
     charge_flash.actor = actor;

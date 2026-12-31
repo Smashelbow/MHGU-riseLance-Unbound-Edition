@@ -228,7 +228,9 @@ static unsigned equipped_art(unsigned slot)
 
 static void sync_art_slots(Word actor)
 {
+    if (!actor) return;
     art_charge_sync_actor(actor);
+    Word record = FIELD(Word, actor, EQUIP_RECORD);
     for (unsigned slot = 0; slot < 2; ++slot) {
         unsigned id = equipped_art(slot);
         /* 2.0.179/181: switching books must not wipe the hunter-art gauge.
@@ -242,8 +244,17 @@ static void sync_art_slots(Word actor)
         unsigned cost = art_charge_cost(id);
         FIELD(uint16_t, actor, ART_REQUIRED + 2*slot) = cost;
         current_art_ids[slot] = id;
+        /* 2.0.234: the engine's art command scanner can bypass art_get and
+         * read the raw equipment-record slots directly.  Those slots only
+         * changed when the GU arts menu wrote them, so after a book switch or
+         * cart respawn the old book's art could still fire (the reported
+         * Absolute Evasion out of a BLUE Skyward book).  Keep both raw slots
+         * equal to the current book every time the mod synchronizes them. */
+        if (record)
+            FIELD(uint16_t, record + 4, 2*slot) = (uint16_t)id;
         art_charge_show(actor, slot, cost);
     }
+    FIELD(Word, actor, ART_SELECTION) = ART_NO_SELECTION;
 }
 
 static void choose_book_art(unsigned book, unsigned slot, unsigned choice)
@@ -271,6 +282,23 @@ static void update_art_charge(Word actor)
     float step = FIELD(float, actor, 28);
     if (step <= 0.f) return;
     art_charge_sync_actor(actor);
+    /* 2.0.234: if the game rewrites the raw equipment slots (respawn/cart,
+     * menu or save reload), put the current book back immediately.  This is
+     * the authoritative source for the engine's art command scanner; no
+     * action-level fallback is needed when the raw slots are always right. */
+    Word record = FIELD(Word, actor, EQUIP_RECORD);
+    if (record) {
+        bool slots_dirty = false;
+        for (unsigned slot = 0; slot < 2; ++slot) {
+            if (FIELD(uint16_t, record + 4, 2*slot) != current_art_ids[slot])
+                slots_dirty = true;
+        }
+        if (slots_dirty) {
+            forge_log(1, "[rise-lance] native art slots resynced to current book: book=%s slot0=%u slot1=%u",
+                active_book ? "BLUE" : "RED", equipped_art(0), equipped_art(1));
+            sync_art_slots(actor);
+        }
+    }
 
     for (unsigned slot = 0; slot < 2; ++slot) {
         unsigned id = current_art_ids[slot];

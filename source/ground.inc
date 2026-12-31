@@ -55,6 +55,9 @@ enum {
     LANCE_GROUND_ACTION = 0x19, LANCE_GUARD_ACTION = 0x16, LANCE_JUMP_THRUST = 0x56,
     LANCE_DASH_ACTION = 3, SWEEP_RELEASE_FRAME = 42, SWEEP_CHARGE_START = 30,
     SWEEP_FULL_CHARGE = 30, SWEEP_AUTO_RELEASE = 60,
+    SWEEP_THIRD_CHARGE = SWEEP_FULL_CHARGE / 3,
+    SWEEP_TWO_THIRDS_CHARGE = (SWEEP_FULL_CHARGE * 2) / 3,
+       SHIELD_RUN_STAMINA_PER_FRAME = 2,
     /* Rise's Aerial Dash Attack (lance row 15) is the airborne continuation
      * of Dash Attack: base MV 11, hit-stop type/level 4.  It uses the same
      * cutting collision as the other running thrusts (GU HDP row 8). */
@@ -228,7 +231,10 @@ static const struct Motion ground_motions[] = {
     [BASH]            = {POSE(BASH,            37, 12,  0), {{10, 29, 14, 15,   0}}},
     /* 2.0.142: shield tackle follow-ups buffer from F8 (buffer=34) instead of
      * F27 (15), so inputs after the tackle are not lost. Follow stays F42. */
-    [TACKLE]          = {POSE(TACKLE,         42, 34, 42), {{ 9, 42, 30, 20,   0}}},
+    /* 2.0.228: user asked for guard through the entire 156-frame Shield
+     * Tackle clip (previously guard_end=42 stopped it at F42).  A held ZR
+     * can still guard-cancel to the native guard hold at F52. */
+    [TACKLE]          = {POSE(TACKLE,         42, 34, 255), {{ 9, 42, 30, 20,   0}}},
     [CHARGE]          = {POSE(CHARGE,          0,  0,  0)},
     [SWEEP]           = {POSE(SWEEP_CHARGE,   52, 12,  0), {{22, 36, 13, 28, 100}}},
     [MID_FROM_LEAP]   = {POSE(LEAP_MID,        0,  0,  0)},
@@ -375,11 +381,22 @@ static struct {
     enum Input buffered;
     uint8_t count, hit_index, art_slot, sound_cue, fx_cue;
     uint16_t hit_id, direction, leap_start, turn_target, art_direction, swap_evade_heading;
+    float swap_evade_hist_x[4], swap_evade_hist_z[4];
+    float swap_evade_dir_x, swap_evade_dir_z;
+    uint8_t swap_evade_hist_next, swap_evade_hist_count;
+    bool swap_evade_dir_live;
     float sky_origin, sweep_charge;
     uint16_t spiral_to;
     uint16_t hop_heading;
     float stamina_hold_cap;
     bool stamina_hold_live;
+    float dash_stamina_spent;
+    float dash_recovery_prev;
+    bool dash_recovery_live;
+    float shield_run_stamina_cap;
+    uint8_t shield_run_stamina_bucket;
+    bool shield_run_stamina_live;
+    uint8_t sweep_charge_stage;
     uint16_t step_direction;
     float step_x, step_z, step_frame, step_forward, step_peak;
     uint8_t step_slow;
@@ -1471,6 +1488,54 @@ static float lance_sine(uint16_t heading)
     return x * (1.f + x2 * (-1.f / 6.f + x2 * (1.f / 120.f - x2 / 5040.f)));
 }
 
+/* 2.0.233: turn a world-space displacement into the 16-bit heading used by
+ * face/probe_cliff_ahead.  The swap-evade clips are diagonal and their
+ * instantaneous direction changes through the clip, so a fixed +/-90 degree
+ * value makes the cliff jump visibly slanted away from the movement. */
+static uint16_t heading_from_vector(float dx, float dz)
+{
+    if (dx == 0.f && dz == 0.f) return 0;
+    uint16_t best = 0;
+    float best_dot = -1e30f;
+    for (unsigned i = 0; i < 256; ++i) {
+        uint16_t h = (uint16_t)(i * 256u);
+        float vx = lance_sine(h);
+        float vz = lance_sine((uint16_t)(h + 0x4000u));
+        float dot = vx * dx + vz * dz;
+        if (dot > best_dot) {
+            best_dot = dot;
+            best = h;
+        }
+    }
+    return best;
+}
+
+/* Remember a short trail of actor positions during a swap evade.  Three
+ * frames (~50 ms at 60 Hz) smooth the authored root-motion steps enough to
+ * give the direction the hunter was actually moving just before the cliff
+ * probe fires. */
+static void update_swap_evade_direction(Word actor)
+{
+    if (!ground_active(actor) || !is_swap_evade(ground.move)) return;
+    float x = FIELD(float, actor, POSITION_X);
+    float z = FIELD(float, actor, POSITION_Z);
+    unsigned next = ground.swap_evade_hist_next & 3u;
+    ground.swap_evade_hist_x[next] = x;
+    ground.swap_evade_hist_z[next] = z;
+    if (ground.swap_evade_hist_count < 4) ++ground.swap_evade_hist_count;
+    ground.swap_evade_hist_next = (uint8_t)((next + 1u) & 3u);
+    if (ground.swap_evade_hist_count < 2) return;
+    unsigned oldest = (ground.swap_evade_hist_next + 4u -
+        ground.swap_evade_hist_count) & 3u;
+    float dx = x - ground.swap_evade_hist_x[oldest];
+    float dz = z - ground.swap_evade_hist_z[oldest];
+    if (dx * dx + dz * dz > 0.25f) {
+        ground.swap_evade_dir_x = dx;
+        ground.swap_evade_dir_z = dz;
+        ground.swap_evade_dir_live = true;
+    }
+}
+
 static uint16_t step_move_facing(Word actor)
 {
     if (is_hop(ground.move)) return hop_step_facing(ground.move, ground.hop_heading);
@@ -1661,6 +1726,9 @@ static void clear_ground(Word actor)
     ground.actor = 0;
     ground.move = NONE;
     ground.stamina_hold_live = false;
+    ground.dash_stamina_spent = 0.f;
+    ground.dash_recovery_live = false;
+    ground.shield_run_stamina_live = false;
 }
 
 static void stamina(Word actor, float amount)
@@ -1679,20 +1747,34 @@ static void stamina_instant(Word actor, float amount)
 }
 
 /* 2.0.224/2.0.226: natural stamina recovery refilled a large part of the
- * hop/guard-dash cost while the custom movement clip was still playing
- * (log147 then: 600->520, then 582 before the very next hop).  Native dodges
- * do not recover during the roll, so pin the post-cost value until ground
- * clears.  Recovery resumes normally once the move ends.  Both hops and
- * guard dashes now pay 160 through the native immediate-cost entry. */
+ * hop cost while the custom hop clip was still playing (log147 then:
+ * 600->520, then 582 before the very next hop).  Native dodges do not recover
+ * during the roll, so pin the post-cost value until ground clears. */
 static void hold_move_stamina(Word actor)
 {
-    bool dash = ground.move >= DASH_F && ground.move <= DASH_B;
-    if (!ground.stamina_hold_live || (!is_hop(ground.move) && !dash)) return;
+    if (!ground.stamina_hold_live || !is_hop(ground.move)) return;
     float current = FIELD(float, actor, STAMINA);
     if (current > ground.stamina_hold_cap)
         FIELD(float, actor, STAMINA) = ground.stamina_hold_cap;
     else
         ground.stamina_hold_cap = current;
+}
+
+/* 2.0.230: the guard dash ("冲刺步") is different from the hop: Rise does not
+ * stop recovery during it, but the recovery runs at about half speed.  Keep
+ * letting the game recover, then keep only half of each positive change since
+ * the previous sample (the negative changes are passed through unchanged). */
+static void halve_dash_recovery(Word actor)
+{
+    if (!ground.dash_recovery_live || !ground_active(actor) ||
+        ground.move < DASH_F || ground.move > DASH_B) return;
+    float current = FIELD(float, actor, STAMINA);
+    float previous = ground.dash_recovery_prev;
+    if (current > previous) {
+        current = previous + (current - previous) * .5f;
+        FIELD(float, actor, STAMINA) = current;
+    }
+    ground.dash_recovery_prev = current;
 }
 
 static bool play_lance_motion(Word actor, unsigned slot, float start, float speed, unsigned blend)
@@ -1714,6 +1796,12 @@ static float sweep_speed(bool charged)
 
 static bool begin_move_at(Word actor, enum Move move, unsigned count, unsigned blend, float start)
 {
+    /* 2.0.230: remember a guard dash's exact stamina cost before starting a
+     * new move.  A late ZR+X+A chord turns that dash into Shield Charge; the
+     * dash was only the first half of the chord, so refund its cost once. */
+    bool from_dash = ground_active(actor) &&
+        ground.move >= DASH_F && ground.move <= DASH_B;
+    float dash_refund = from_dash ? ground.dash_stamina_spent : 0.f;
     bool sky_follow = ground_active(actor) &&
         ((move == SKY_DOWN && ground.move == SKY_UP) || (move == SKY_LAND && ground.move == SKY_DOWN));
     if (!preview_actor(actor) || (FIELD(uint8_t, actor, PHYSICS_MODE) && !sky_follow)) return false;
@@ -1722,7 +1810,10 @@ static bool begin_move_at(Word actor, enum Move move, unsigned count, unsigned b
     if (!FIELD(Word, bank, 8 + 4 * motion->slot)) return false;
 
     bool dash = move >= DASH_F && move <= DASH_B;
-    if ((is_hop(move) || dash || move == SHIELD_RUN) && FIELD(float, actor, STAMINA) <= 0.f)
+    float available_stamina = FIELD(float, actor, STAMINA);
+    if (move == SHIELD_RUN && from_dash && dash_refund > 0.f)
+        available_stamina += dash_refund;
+    if ((is_hop(move) || dash || move == SHIELD_RUN) && available_stamina <= 0.f)
         return false;
     bool charged = move == SWEEP && ground.move == CHARGE && ground.charged;
     float speed = move == CHARGE ? 1.10f : move == SWEEP ? sweep_speed(charged) : 1.f;
@@ -1737,6 +1828,16 @@ static bool begin_move_at(Word actor, enum Move move, unsigned count, unsigned b
 
     ground.actor = actor;
     ground.move = move;
+    ground.dash_stamina_spent = 0.f;
+    ground.dash_recovery_live = false;
+    ground.shield_run_stamina_live = false;
+    if (move == SHIELD_RUN && from_dash && dash_refund > 0.f) {
+        float refund_before = FIELD(float, actor, STAMINA);
+        stamina_instant(actor, dash_refund);
+        float refund_after = FIELD(float, actor, STAMINA);
+        forge_log(1, "[rise-lance] guard dash -> shield charge stamina refund: amount=%.1f before=%.1f after=%.1f",
+            (double)dash_refund, (double)refund_before, (double)refund_after);
+    }
     if (move == POWER_START) {
         power_guard_drain_actor = actor;
         power_guard_drain_cap = FIELD(float, actor, STAMINA);
@@ -1765,6 +1866,7 @@ static bool begin_move_at(Word actor, enum Move move, unsigned count, unsigned b
     ground.art_slot = 2;
     ground.charged = charged;
     ground.sweep_charge = 0.f;
+    ground.sweep_charge_stage = 0;
     ground.blocked = false;
     ground.sweep_released = false;
     ground.aim_attack = false;
@@ -1776,13 +1878,28 @@ static bool begin_move_at(Word actor, enum Move move, unsigned count, unsigned b
         /* 2.0.226: the guard dash ("冲刺步") has the same 160-point cost and
          * in-move recovery hold as the hop. */
         stamina_instant(actor, -160.f);
-        ground.stamina_hold_cap = FIELD(float, actor, STAMINA);
-        ground.stamina_hold_live = true;
+        float dash_stamina_after = FIELD(float, actor, STAMINA);
+        ground.dash_stamina_spent = dash_stamina_before > dash_stamina_after ?
+            dash_stamina_before - dash_stamina_after : 0.f;
+        ground.dash_recovery_prev = FIELD(float, actor, STAMINA);
+        ground.dash_recovery_live = true;
         forge_log(1, "[rise-lance] dash stamina cost: move=%u before=%.1f after=%.1f",
             (unsigned)move, (double)dash_stamina_before,
-            (double)FIELD(float, actor, STAMINA));
+            (double)dash_stamina_after);
     }
-    if (move == SHIELD_RUN) stamina(actor, -5.f);
+    if (move == SHIELD_RUN) {
+           /* 2.0.232: Shield Charge has no free run.  Its continuous drain is
+            * handled in update_ground with a decreasing cap so natural recovery
+            * cannot cancel it.  The user measured it at about half the native
+            * Dash Attack drain at 1 point/frame, so use two internal points per
+            * 60 Hz frame (about 30 displayed stamina/s; full 600 lasts ~5 s). */
+        ground.shield_run_stamina_cap = FIELD(float, actor, STAMINA);
+        ground.shield_run_stamina_bucket =
+            (unsigned)(ground.shield_run_stamina_cap / 100.f);
+        ground.shield_run_stamina_live = true;
+        forge_log(1, "[rise-lance] shield charge stamina drain start: stamina=%.1f",
+            (double)ground.shield_run_stamina_cap);
+    }
     if (is_hop(move)) {
         call(0x2a6844, actor, 0, 0, 0);
         float hop_stamina_before = FIELD(float, actor, STAMINA);
@@ -3203,6 +3320,13 @@ static bool begin_swap_evade(Word actor)
     else if (direction == DASH_B) start = SWAP_EVADE_B;
     if (!begin_move_at(actor, start, 0, 12, 0.f)) return false;
     ground.swap_evade_heading = heading;
+    ground.swap_evade_hist_x[0] = FIELD(float, actor, POSITION_X);
+    ground.swap_evade_hist_z[0] = FIELD(float, actor, POSITION_Z);
+    ground.swap_evade_hist_next = 1;
+    ground.swap_evade_hist_count = 1;
+    ground.swap_evade_dir_x = 0.f;
+    ground.swap_evade_dir_z = 0.f;
+    ground.swap_evade_dir_live = false;
     stamina(actor, -150.f);
     return true;
 }
@@ -3413,10 +3537,42 @@ static void swap_extra_update(float dt)
     }
 }
 
+/* 2.0.230: three charge beats for the sweeping charge (one third, two thirds,
+ * full).  Each beat gives a visible flash and an audible cue so the player can
+ * count to full charge and release on the beat. */
+static void sweep_charge_cue(Word actor, unsigned stage, float frame, bool menu)
+{
+    pending_flash_actor = actor;
+    pending_flash_mode = FX_CHARGE;
+    if (menu) return;
+    if (stage == 3) {
+        /* Full charge cue: reuse the counter-guard sound (the same
+         * equipment + FX layers as ZR+A guard counter).  The Rise
+         * charge clip has no native sound trigger in the preview
+         * bank, so play the layered cue on the full-charge frame. */
+        lance_play_rise_fx_cue(actor, 9, 1, "sweep charge full FX");
+        forge_log(1, "[rise-lance] sweep charge full: frame=%.1f", frame);
+        if (!lance_play_rise_cue(actor, 5, 2, "sweep charge full"))
+            lance_play_guard_sound(actor);
+    } else if (stage == 2) {
+        lance_play_rise_fx_cue(actor, 9, 1, "sweep charge two thirds FX");
+        forge_log(1, "[rise-lance] sweep charge two thirds: frame=%.1f", frame);
+        if (!lance_play_rise_cue(actor, 5, 2, "sweep charge two thirds"))
+            lance_play_guard_sound(actor);
+    } else {
+        lance_play_rise_fx_cue(actor, 9, 1, "sweep charge one third FX");
+        forge_log(1, "[rise-lance] sweep charge one third: frame=%.1f", frame);
+        if (!lance_play_rise_cue(actor, 5, 2, "sweep charge one third"))
+            lance_play_guard_sound(actor);
+    }
+}
+
 static void update_ground(Word actor)
 {
     enum Move move = ground.move;
     if (ground.stamina_hold_live) hold_move_stamina(actor);
+    if (ground.dash_recovery_live) halve_dash_recovery(actor);
+    if (is_swap_evade(move)) update_swap_evade_direction(actor);
     if (move != SHIELD_RUN) shield_charge_steer_logged = false;
     const struct Motion *motion = &ground_motions[move];
     float frame = FIELD(float, actor, MOTION_FRAME);
@@ -3528,6 +3684,42 @@ static void update_ground(Word actor)
             face(actor, ground.step_direction);
             forge_log(1, "[rise-lance] high cliff ahead -> action38: move=%u dir=%u drop=%.1f dist=%.1f frame=%.1f y=%.1f",
                 (unsigned)ground.move, (unsigned)ground.step_direction,
+                (double)cliff_drop, (double)cliff_distance,
+                (double)frame, (double)FIELD(float, actor, POSITION_Y));
+            ground.step_skip = true;
+            clear_ground(actor);
+            FIELD(uint8_t, actor, PHYSICS_MODE) = 2;
+            native_action(actor, 16, 38, 0);
+            return;
+        }
+    }
+
+    /* 2.0.229: the same high-cliff handoff for scroll-swap evades.  Their
+     * clip moves along swap_evade_move_heading, not the pre-evade facing;
+     * the user's log showed SWAP_EVADE_R running only the small-step probe
+     * and staying on the upper ledge while the following HOP_F correctly
+     * took action38.  2.0.233: the lateral clips are diagonal and curve, so
+     * prefer the actual recent displacement direction over the fixed +/-90
+     * degree nominal fallback. */
+    if (is_swap_evade(ground.move) && FIELD(uint16_t, actor, ACTION_GROUP) == 16 &&
+        FIELD(uint16_t, actor, ACTION_NO) == action_for(ground.move)) {
+        float cliff_drop = 0.f, cliff_distance = 0.f;
+        uint16_t nominal_direction = swap_evade_move_heading(
+            ground.move, ground.swap_evade_heading);
+        uint16_t cliff_direction = nominal_direction;
+        if (ground.swap_evade_dir_live)
+            cliff_direction = heading_from_vector(
+                ground.swap_evade_dir_x, ground.swap_evade_dir_z);
+        if (probe_cliff_ahead(actor, cliff_direction, &cliff_drop,
+                              &cliff_distance) && cliff_drop > 120.f) {
+            face(actor, cliff_direction);
+            forge_log(1, "[rise-lance] swap evade cliff aim: move=%u start=%u nominal=%u actual=%u live=%u dx=%.1f dz=%.1f",
+                (unsigned)ground.move, (unsigned)ground.swap_evade_heading,
+                (unsigned)nominal_direction, (unsigned)cliff_direction,
+                ground.swap_evade_dir_live ? 1u : 0u,
+                (double)ground.swap_evade_dir_x, (double)ground.swap_evade_dir_z);
+            forge_log(1, "[rise-lance] high cliff ahead -> action38: move=%u dir=%u drop=%.1f dist=%.1f frame=%.1f y=%.1f",
+                (unsigned)ground.move, (unsigned)cliff_direction,
                 (double)cliff_drop, (double)cliff_distance,
                 (double)frame, (double)FIELD(float, actor, POSITION_Y));
             ground.step_skip = true;
@@ -3752,20 +3944,18 @@ static void update_ground(Word actor)
         if (!(held & HUNTER_X)) ground.sweep_released = true;
         if (!ground.sweep_released && frame >= SWEEP_CHARGE_START)
             ground.sweep_charge += FIELD(float, actor, 28);
-        if (ground.sweep_charge >= SWEEP_FULL_CHARGE && !ground.charged) {
-            ground.charged = true;
-            pending_flash_actor = actor;
-            pending_flash_mode = FX_CHARGE;
-            if (!menu) {
-                /* Full charge cue: reuse the counter-guard sound (the same
-                 * equipment + FX layers as ZR+A guard counter).  The Rise
-                 * charge clip has no native sound trigger in the preview
-                 * bank, so play the layered cue on the full-charge frame. */
-                lance_play_rise_fx_cue(actor, 9, 1, "sweep charge full FX");
-                forge_log(1, "[rise-lance] sweep charge full: frame=%.1f", frame);
-                if (!lance_play_rise_cue(actor, 5, 2, "sweep charge full"))
-                    lance_play_guard_sound(actor);
-            }
+        unsigned sweep_stage = 0;
+        if (ground.sweep_charge >= (float)SWEEP_TWO_THIRDS_CHARGE)
+            sweep_stage = 2;
+        if (ground.sweep_charge >= (float)SWEEP_FULL_CHARGE)
+            sweep_stage = 3;
+        if (ground.sweep_charge >= (float)SWEEP_THIRD_CHARGE && !sweep_stage)
+            sweep_stage = 1;
+        while (ground.sweep_charge_stage < sweep_stage) {
+            ++ground.sweep_charge_stage;
+            if (ground.sweep_charge_stage == 3)
+                ground.charged = true;
+            sweep_charge_cue(actor, ground.sweep_charge_stage, frame, menu);
         }
         if (ground.sweep_released && frame >= SWEEP_RELEASE_FRAME) {
             if (!begin_move(actor, SWEEP, ground.count, 20 + 2)) finish_move(actor, 1, 0);
@@ -3966,6 +4156,36 @@ static void update_ground(Word actor)
             advance_move(actor, RUN_GUARD, 0);
             return;
         }
+        if (!ground.shield_run_stamina_live) {
+            ground.shield_run_stamina_cap = FIELD(float, actor, STAMINA);
+            ground.shield_run_stamina_bucket =
+                (unsigned)(ground.shield_run_stamina_cap / 100.f);
+            ground.shield_run_stamina_live = true;
+        }
+           /* 2.0.232: continuous Shield Charge drain, with a decreasing cap so
+            * the guard loop's natural recovery cannot erase it.  Two internal
+            * points per 60 Hz frame match the user's native Dash Attack/human
+            * cart measurement; an external lower stamina value still wins. */
+        float shield_stamina = FIELD(float, actor, STAMINA);
+        float shield_cap = ground.shield_run_stamina_cap;
+        if (shield_stamina < shield_cap) shield_cap = shield_stamina;
+        shield_cap -= (float)SHIELD_RUN_STAMINA_PER_FRAME *
+            FIELD(float, actor, 28);
+        if (shield_cap < 0.f) shield_cap = 0.f;
+        ground.shield_run_stamina_cap = shield_cap;
+        FIELD(float, actor, STAMINA) = shield_cap;
+        unsigned shield_bucket = (unsigned)(shield_cap / 100.f);
+        if (shield_bucket != ground.shield_run_stamina_bucket) {
+            ground.shield_run_stamina_bucket = shield_bucket;
+            forge_log(1, "[rise-lance] shield charge stamina drain: frame=%.1f stamina=%.1f",
+                frame, (double)shield_cap);
+        }
+        if (shield_cap <= 0.f) {
+            forge_log(1, "[rise-lance] shield charge stamina exhausted -> SHIELD_STOP: frame=%.1f",
+                frame);
+            advance_move(actor, SHIELD_STOP, 0);
+            return;
+        }
         /* Unlike the original Dash Attack, Shield Charge can be steered
          * continuously with the left stick.  Turn at a limited rate so the
          * hunter can curve all the way around without snapping. */
@@ -3977,11 +4197,6 @@ static void update_ground(Word actor)
                 forge_log(1, "[rise-lance] shield charge steering: heading %u -> %u",
                     (unsigned)before, (unsigned)FIELD(uint16_t, actor, HEADING));
             }
-        }
-        stamina(actor, -.25f * FIELD(float, actor, 28));
-        if (FIELD(float, actor, STAMINA) <= 0.f) {
-            advance_move(actor, SHIELD_STOP, 0);
-            return;
         }
     }
     enum Input input = follow_input(move, menu ? 0 : held, pressed, guard, stick(actor));
@@ -4679,13 +4894,23 @@ static bool is_windproof_tremorproof_art(enum Move move)
     return false;
 }
 
-/* Group 0x40 reactions refused only while the two arts are active:
+/* 2.0.231: Group 0x40 reactions refused only while the two arts are active:
  *   0x02/0x03  wind-pressure hold (0x4ba6ac), confirmed in old logs;
  *   0x10/0x11/0x12 wind-pressure blowback/follow-up (0x4bc638/0x4bc80c);
  *   0x13/0x14  tremor-style reaction (0x4bde24 variants 2/3, motion 0x409,
  *              calls the skill-7 resistance helper 0x4f42d0).
- * Ordinary hit stun/knockback (0x04/0x05/0x08/0x19/...), roar, stun and
- * holds remain untouched, so this is not blanket invulnerability. */
+ *   0x04/0x05/0x08/0x19/0x24/0x8b ordinary hit/knockback and grounded
+ *              knockdown reactions (handler 0x4ba82c); these use the short
+ *              flinch or sit-down motions and must not interrupt the two
+ *              costed arts.
+ *
+ * Deliberately left allowed:
+ *   0x51       the large blow-away (handler variant 6, logical motion ID
+ *              0x3fb -> physical co_1 slot 0x13, launch speed about 50);
+ *   0x06/0x07  the other blow-away/hold family (handler 0x4bb164);
+ *   0x21/0x22  launched/falling reactions;
+ *   roar, stun and mash-out holds.
+ * Thus this is anti-flinch/anti-knockdown, not blanket invulnerability. */
 static bool is_wind_or_tremor_reaction(unsigned group, unsigned action)
 {
     if (group != 0x40u) return false;
@@ -4699,15 +4924,53 @@ static bool is_wind_or_tremor_reaction(unsigned group, unsigned action)
     }
 }
 
+static bool is_flinch_or_grounded_knockdown_reaction(unsigned group, unsigned action)
+{
+    if (group != 0x40u) return false;
+    switch (action) {
+    case 0x04: case 0x05: case 0x08:
+    case 0x19: case 0x24: case 0x8b:
+        return true;
+    default:
+        return false;
+    }
+}
+
 static Word lance_action(Word actor, Word group, Word action, Word param)
 {
     steer_charge_thrust(actor);
     steer_charge_jump(actor);
     trace_lance_state(actor);
+    /* 2.0.234: diagnostic only.  The authoritative fix is in arts.inc:
+     * sync_art_slots writes the raw equipment slots (record+4) to the current
+     * book, and update_art_charge reconciles them every frame if the game
+     * overwrites them (for example after cart/respawn).  The engine should
+     * therefore never start an absolute art outside the current book.  Do not
+     * redirect or block here: if this line ever appears in a log, the sync
+     * itself needs investigation.  (ukemi-c's ZL+B Absolute Evasion can still
+     * appear in a book without absolutes; it is a deliberate forced escape.) */
+    if (preview_actor(actor) && arts_ready && group == 0x4000u &&
+        absolute_art(action)) {
+        unsigned wanted0 = equipped_art(0), wanted1 = equipped_art(1);
+        if (action != wanted0 && action != wanted1) {
+            unsigned selected_slot = FIELD(Word, actor, ART_SELECTION);
+            Word record = FIELD(Word, actor, EQUIP_RECORD);
+            unsigned raw0 = record ? FIELD(uint16_t, record + 4, 0) : 0;
+            unsigned raw1 = record ? FIELD(uint16_t, record + 4, 2) : 0;
+            forge_log(1, "[rise-lance] native absolute art outside current book: action=%u param=0x%x book=%s slot0=%u slot1=%u raw0=%u raw1=%u selection=%u",
+                (unsigned)action, (unsigned)param, active_book ? "BLUE" : "RED",
+                wanted0, wanted1, raw0, raw1, selected_slot);
+        }
+    }
     if (preview_actor(actor) && ground_active(actor) &&
         is_windproof_tremorproof_art(ground.move)) {
         if (is_wind_or_tremor_reaction(group, action)) {
             forge_log(1, "[rise-lance] art wind/tremor immunity: move=%u blocked group=0x%x action=0x%x",
+                (unsigned)ground.move, (unsigned)group, (unsigned)action);
+            return 0;
+        }
+        if (is_flinch_or_grounded_knockdown_reaction(group, action)) {
+            forge_log(1, "[rise-lance] art flinch/down immunity: move=%u blocked group=0x%x action=0x%x",
                 (unsigned)ground.move, (unsigned)group, (unsigned)action);
             return 0;
         }

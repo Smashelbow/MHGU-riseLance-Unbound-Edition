@@ -282,7 +282,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 227), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 234), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -910,6 +910,10 @@ def main() -> int:
     assert "backstep_edge_nudge(actor, move, frame, BACKSTEP_EDGE_NUDGE_FIXED);" in ground
     assert "high cliff ahead -> action38: move=%u dir=%u drop=%.1f dist=%.1f frame=%.1f y=%.1f" in ground
     assert "if (ground.move == HOP_F && FIELD(uint16_t, actor, ACTION_GROUP) == 16 &&" in ground
+    assert "2.0.229: the same high-cliff handoff for scroll-swap evades" in ground
+    assert "if (is_swap_evade(ground.move) && FIELD(uint16_t, actor, ACTION_GROUP) == 16 &&" in ground
+    assert "uint16_t nominal_direction = swap_evade_move_heading(" in ground
+    assert "uint16_t cliff_direction = nominal_direction;" in ground
     assert "ATTACK_CHORD_GRACE_FRAMES = 6," in ground
     assert "ATTACK_CHORD_GRACE_FRAMES : GUARD_CHORD_GRACE_FRAMES;" in ground
     assert "bool attack_chord_move = ground.move == MID || ground.move == HIGH ||" in ground
@@ -1042,6 +1046,16 @@ def main() -> int:
     assert "if (start) return frame >= (float)start - (buffering ? prior : 0);" in ground
     assert "else if (input == INPUT_GUARD && guard_cancel_frame(move)) {" in ground
     assert "sweep charge full FX" in ground
+    assert "SWEEP_THIRD_CHARGE = SWEEP_FULL_CHARGE / 3," in ground
+    assert "SWEEP_TWO_THIRDS_CHARGE = (SWEEP_FULL_CHARGE * 2) / 3," in ground
+    assert "static void sweep_charge_cue(Word actor, unsigned stage, float frame, bool menu)" in ground
+    assert "sweep charge one third: frame=%.1f" in ground
+    assert "sweep charge two thirds: frame=%.1f" in ground
+    assert "sweep charge one third FX" in ground
+    assert "sweep charge two thirds FX" in ground
+    assert "uint8_t sweep_charge_stage;" in ground
+    assert "while (ground.sweep_charge_stage < sweep_stage) {" in ground
+    assert "ground.sweep_charge_stage = 0;" in ground
     assert "guard cancel -> native guard hold: move=%u frame=%.1f" in ground
     assert "Holding ZR through Shield Tackle cancels to guard at F52." in ground
     assert "power guard human cart: move=%u frame=%.1f input=%u" in ground
@@ -1160,6 +1174,56 @@ def main() -> int:
     assert "stamina(actor, -12.5f);" not in ground
     assert "stamina_instant(actor, -160.f);" in ground
     assert "stamina_instant(actor, -80.f);" not in ground
+    assert "SHIELD_RUN_STAMINA_PER_FRAME = 2," in ground
+    assert "The user measured it at about half the native" in ground
+    assert "float swap_evade_hist_x[4], swap_evade_hist_z[4];" in ground
+    assert "static uint16_t heading_from_vector(float dx, float dz)" in ground
+    assert "static void update_swap_evade_direction(Word actor)" in ground
+    assert "if (is_swap_evade(move)) update_swap_evade_direction(actor);" in ground
+    assert "ground.swap_evade_dir_live" in ground
+    assert "swap evade cliff aim: move=%u start=%u nominal=%u actual=%u live=%u dx=%.1f dz=%.1f" in ground
+    assert "cliff_direction = heading_from_vector(" in ground
+    assert "2.0.234: diagnostic only." in ground
+    assert "native absolute art outside current book: action=%u param=0x%x book=%s slot0=%u slot1=%u raw0=%u raw1=%u selection=%u" in ground
+    assert "native absolute art mismatch -> current book art" not in ground
+    assert "native absolute art blocked:" not in ground
+    assert "native absolute art source:" not in ground
+    assert "float dash_stamina_spent;" in ground
+    assert "float dash_recovery_prev;" in ground
+    assert "bool dash_recovery_live;" in ground
+    assert "static void halve_dash_recovery(Word actor)" in ground
+    assert "current = previous + (current - previous) * .5f;" in ground
+    assert "if (ground.dash_recovery_live) halve_dash_recovery(actor);" in ground
+    assert "static bool is_flinch_or_grounded_knockdown_reaction(unsigned group, unsigned action)" in ground
+    assert "case 0x04: case 0x05: case 0x08:" in ground
+    assert "case 0x19: case 0x24: case 0x8b:" in ground
+    assert "art flinch/down immunity: move=%u blocked group=0x%x action=0x%x" in ground
+    reaction_fn = ground.split("static bool is_flinch_or_grounded_knockdown_reaction")[1].split("static Word lance_action")[0]
+    assert "case 0x51" not in reaction_fn
+    assert "case 0x06" not in reaction_fn
+    assert "case 0x21" not in reaction_fn
+    assert "ground.dash_recovery_prev = FIELD(float, actor, STAMINA);" in ground
+    assert "ground.dash_recovery_live = true;" in ground
+    assert "ground.dash_recovery_live = false;" in ground
+    assert "ground.stamina_hold_live = true;" in ground
+    hold_fn = ground.split("static void hold_move_stamina")[1].split("static void halve_dash_recovery")[0]
+    assert "is_hop(ground.move)" in hold_fn
+    assert "DASH_F" not in hold_fn
+    assert "float shield_run_stamina_cap;" in ground
+    assert "uint8_t shield_run_stamina_bucket;" in ground
+    assert "bool shield_run_stamina_live;" in ground
+    assert "2.0.230: remember a guard dash's exact stamina cost" in ground
+    assert "float available_stamina = FIELD(float, actor, STAMINA);" in ground
+    assert "if (move == SHIELD_RUN && from_dash && dash_refund > 0.f)" in ground
+    assert "guard dash -> shield charge stamina refund" in ground
+    assert "ground.dash_stamina_spent = dash_stamina_before > dash_stamina_after ?" in ground
+    assert "if (move == SHIELD_RUN) stamina(actor, -5.f);" not in ground
+    assert "shield charge stamina drain start: stamina=%.1f" in ground
+    assert "shield charge stamina drain: frame=%.1f stamina=%.1f" in ground
+    assert "shield charge stamina exhausted -> SHIELD_STOP: frame=%.1f" in ground
+    assert "if (shield_stamina < shield_cap) shield_cap = shield_stamina;" in ground
+    assert "shield_cap -= (float)SHIELD_RUN_STAMINA_PER_FRAME *" in ground
+    assert "if (!ground.shield_run_stamina_live) {" in ground
     assert "hop stamina cost: move=%u before=%.1f after=%.1f" in ground
     assert "dash stamina cost: move=%u before=%.1f after=%.1f" in ground
     assert "2.0.226: the guard dash" in ground
@@ -1204,13 +1268,14 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.227 loaded" in style
+    assert "riseLance Unbound build 2.0.234 loaded" in style
     assert "#define LANCE_VERBOSE_LOGS 0" in style
     assert "#define forge_log(...) do { if (LANCE_VERBOSE_LOGS) forge_log(__VA_ARGS__); } while (0)" in style
     build_script = (ROOT / "build_lance.py").read_text(encoding="utf-8")
     assert 'verbose_logs = "--logs" in sys.argv[1:]' in build_script
     assert '"-DLANCE_VERBOSE_LOGS=1"' in build_script
     assert "if (bound_actor && ground.stamina_hold_live) hold_move_stamina(bound_actor);" in style
+    assert "if (bound_actor && ground.dash_recovery_live) halve_dash_recovery(bound_actor);" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style
@@ -1251,6 +1316,13 @@ def main() -> int:
     assert "swap_veil_update(dt);" in style
     arts = (ROOT / "arts.inc").read_text(encoding="utf-8")
     assert "static uint8_t art_picks[CHARACTERS][2][2]" in arts
+    assert "if (record)" in arts
+    assert "FIELD(uint16_t, record + 4, 2*slot) = (uint16_t)id;" in arts
+    assert "FIELD(Word, actor, ART_SELECTION) = ART_NO_SELECTION;" in arts
+    assert "bool slots_dirty = false;" in arts
+    assert "if (FIELD(uint16_t, record + 4, 2*slot) != current_art_ids[slot])" in arts
+    assert "native art slots resynced to current book: book=%s slot0=%u slot1=%u" in arts
+    assert "if (slots_dirty) {" in arts
     assert "rise_lance_book_arts.bin" in arts
     assert "static void choose_book_art(unsigned book, unsigned slot, unsigned choice)" in arts
     assert "choices[choice]" in arts
@@ -1306,6 +1378,8 @@ def main() -> int:
     assert "static void swap_extra_update(float dt)" in ground
     assert "swap_extra_update(dt);" in style
     feedback = (ROOT / "feedback.inc").read_text(encoding="utf-8")
+    assert "2.0.230: charge now flashes at 1/3, 2/3 and full" in feedback
+    assert "call(0x32a400, charge_flash.proof, 1, 0, 0);\n        charge_flash.proof = 0;" in feedback
     assert "if (charge_jump_mute_sound_actor == actor) {" in feedback
     assert "charge jump landing follow-up sound muted: move=%u frame=%.1f" in feedback
     assert "frame >= (float)at + 15.f" in feedback
@@ -1519,7 +1593,9 @@ def main() -> int:
     assert "POSE(HOP_R,           36, 36 - HOP_PREINPUT_FRAME,  0)" in ground
     assert "POSE(HOP_B,           36, 36 - HOP_PREINPUT_FRAME,  0)" in ground
     assert "POSE(LEAP,           60, 14,  0)" in ground
-    assert "POSE(TACKLE,         42, 34, 42)" in ground
+    assert "2.0.228: user asked for guard through the entire 156-frame Shield" in ground
+    assert "POSE(TACKLE,         42, 34, 255)" in ground
+    assert "POSE(TACKLE,         42, 34, 42)" not in ground
     assert "LEAP_CHARGE_PREINPUT_FRAME = 14" in ground
     assert "bool leap_charge = move == LEAP &&" in ground
     assert "leap charge buffered: move=%u frame=%.1f input=%u follow=%u" in ground

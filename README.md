@@ -8,7 +8,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 - 游戏：MHGU / XX 1.4.0
 - 环境：MHGU Recomp（Forge 2.0.0 ABI）；主要在 Android Recomp 实机验证，PC Recomp 未实测
 - 插件显示名 / 安装目录：`riseLance: Unbound Edition` / `riseLance_unbound_edition`（NRO：`rise_lance_preview.nro`）
-- 当前版本：**2.0.227**（2.0.226 全部内容 + 冲天突刺/流转突刺期间防风压防震；仍为日志开启测试版）
+- 当前版本：**2.0.234**（2.0.228–2.0.234 全部内容；正式版关闭打印日志）
 - 仓库：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition>
 - 最新 Release：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition/releases/latest>
 - 完整改动记录：[说明.txt](说明.txt)
@@ -65,6 +65,16 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 - **绝对回避 / 绝对准备**：收刀状态也能用 ZL+X / ZL+A 发动，按左摇杆方向位移；后续 X 方向拔刀攻击、ZR 方向直出拔刀防御（按书普通/精防）继续可用。
 - **两种人车都按当前书独立选择**：红/蓝书第三项各自可选「盾牌冲锋」或「原版突进」，不强行统一。
 
+### 最近版本（2.0.228–2.0.234）
+
+- **2.0.228**：盾撞 `TACKLE` 的防御窗口全程覆盖 F0–F155；按住 ZR 时 F52 仍按原逻辑回原生举盾。
+- **2.0.229**：切书跳步 `SWAP_EVADE_*` 在下高崖前增加每帧悬崖探测，drop>120 时进入原版 `action38` 跳下，不再只走小台阶探针而停在上层。
+- **2.0.230**：盾牌冲锋持续消耗耐力，晚和弦先出冲刺步再转盾牌冲锋时退回多扣的 160；冲刺步改为不阻止恢复、约半速恢复；横扫蓄力增加 1/3、2/3 两次闪光与提示音（满蓄力保留）。
+- **2.0.231**：冲天/流转期间新增防普通后仰、防坐地；仍保留原有防风压防震，并**不防大幅吹飞/坠落击飞**。普通长枪攻击不加此保护。
+- **2.0.232**：盾牌冲锋持续耗耐调整为每 60Hz 帧 2 个内部点（约 30 显示耐力/秒，满 600 约 5 秒），与人车耗耐感受对齐。
+- **2.0.233**：切书跳步下高崖时，起跳方向改为跳前最近几帧的真实位移方向，修正固定左右 ±90° 导致的斜向/歪斜起跳；小台阶跳步与末帧转人车朝向不变。
+- **2.0.234**：原版狩技槽始终跟随当前书——切书/选狩技/重载预览时写入原版装备记录两个槽，并在每帧用缓存值做极轻比较、被游戏改写时自愈；删除动作层特判兜底。修复猫车后蓝书滑出原版绝对回避；锚泊/流转/冲天/绝对回避/绝对准备/空槽均按当前书；ukemi-c 的 ZL+B 强制绝回保留。
+
 ### 2. 对齐《崛起：曙光》的机制
 
 - 红蓝书各有独立设置：精准防御/普通防御、盾撞/防御冲刺、盾牌冲锋/突进、两槽狩技；通过 `ZL+X+A` 切书，设置与狩技各自保存在 `savedata:/`。
@@ -115,32 +125,26 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 
 ## 启动与日志确认
 
-**默认构建（未加 `--logs`）从 2.0.225 起不输出任何 `[rise-lance]` 日志**（`forge_log` 调用在编译期移除，
-静默 NRO 520,192 字节）；正式版不会再打印启动日志行，这是有意关闭而不是没加载。
+**正式发布版（v2.0.234）关闭打印日志。** 发布包使用不带 `--logs` 的正式构建，
+所有 `[rise-lance]` 的 `forge_log` 调用在编译期移除；启动时不会看到
+`riseLance Unbound build ... loaded` 或其它调试日志，这是有意关闭，不是插件没加载。
+可在 Forge 插件列表确认 ABI `2.0.234`、模块 id `MHGU.Lance.P13.zrguard234`；
+本次正式 NRO 为 524,288 字节，SHA-256
+`85c51d93cf8150ef629af1bd46edf0c1ce040dbb7a72dba256ef30f1ac47d73a`。
 
-**2.0.226 / 2.0.227 是为了复现「悬崖上用切书跳步没触发跳崖」特意用
-`python build_lance.py --logs`（`-DLANCE_VERBOSE_LOGS=1`）构建的日志版**，所以这个版本的
-`[rise-lance]` 日志已重新打开，启动会看到：
+开发验证流程（用户明确规则）：
 
-```text
-[rise-lance] riseLance Unbound build 2.0.227 loaded: base=0x00200000
-```
+- 每次新修改后，先用 `python build_lance.py --logs`（`-DLANCE_VERBOSE_LOGS=1`）
+  构建带打印日志的版本进行本地/平板验证；
+- 只有用户明确批准发布某一版后，该发布版才关闭日志，用不带 `--logs` 的正式构建
+  重新测试、打包并同步 GitHub；
+- 关闭日志发布之后只要再做新修改，下一次构建必须重新打开 `--logs`，
+  到下一版发布时再关闭。
 
-版本可在 Forge 插件列表查看 ABI 2.0.227，模块 id 为 `MHGU.Lance.P13.zrguard227`。
-日志版常用功能日志：
-
-```text
-# 收刀发动绝对回避/绝对准备
-[rise-lance] art start: slot=... id=1 absolute sheathed=1
-
-# 垫步视觉尾段自由冲刺步
-[rise-lance] hop tail guard dash -> free direction: ...
-[rise-lance] hop tail->JUST guard dash -> free direction: ...
-
-# 防御冲刺中完整人车预输入 / 迟到和弦转换
-[rise-lance] guard dash human cart pre-input buffered: ...
-[rise-lance] guard dash follow-up human cart chord -> immediate: ...
-```
+带日志测试版启动时会显示 `[rise-lance] riseLance Unbound build 2.0.234 loaded: base=0x00200000`，
+并按问题启用相应日志，例如切书跳步高崖的
+`swap evade cliff aim: ... nominal=... actual=...`、冲天/流转受击拦截的
+`art flinch/down immunity`、盾牌冲锋耗耐的 `shield charge stamina drain` 等。
 
 完整日志说明与全部历史改动记录在 [说明.txt](说明.txt)。
 

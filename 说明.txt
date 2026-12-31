@@ -6,8 +6,250 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 2.0.75 旧快照（原称里程碑，用户 2026-12-31 已说明它不再算值得记住的里程碑，仅作
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
-用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.227（2.0.226 全部内容 + 冲天突刺/流转突刺期间防风压防震；仍为日志开启测试版）。
+用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前发布版本为
+2.0.234（2.0.233 全部内容 + 始终按当前书同步原版狩技槽，修复猫车后旧槽滑出绝对回避/错误狩技；正式版关闭打印日志）。
+
+本版为 2.0.234（原版狩技槽始终跟随当前书）：
+- 用户反馈：「又发现问题，你读日志，冲天书打出了一次绝对回避」，并怀疑
+  「不知道跟猫车有没有关系」。
+- 平板实时日志（build2.0.233 日志版）证据：
+  * 0:03:30 左右先发生猫车：`[one-second-revive] death timer clamped to 60 frames`、
+    `cart wake skipped: timer 44160000 -> 0 ... act now 0001:0000, mode 0`，
+    随后传回区域7；重生时 `rise-lance` 只重载了动作预览，没有切书。
+  * 0:06:04 左右（L1899）在仍为 BLUE 书（slot0=冲天47、slot1=流转50）时：
+    `trace state=16 action=11 motion=0x569 frame=34 held=0x200` 后直接出现
+    `absolute art invulnerability: action=1 frames=80`，
+    再进入 `state=16384 action=1 motion=0x60c frame=77`（原版绝对回避）。
+    这一次日志里没有 `ukemi-c` 的 FORCE、没有 `art start`，不是 ZL+B 受身。
+  * 另一次 L1454 的绝对回避确实由 `ukemi-c` 触发：先有
+    `ukemi-c ZL+B press ... group=0040 act=0004`，再有 FORCE；那是正常受身。
+- 原因：Mod 切书时只更新了自身的 art_picks/HUD 和狩技费用，没有把原版装备记录
+  `record+4` 的两个原版狩技槽 ID 写成当前书；原版引擎的命令扫描路径可以绕过
+  `art_get` 钩子直接读原版槽，所以猫车/重生后仍可能按旧书（RED 的绝对回避 id1）
+  直接发 group0x4000 act1，绕过 Mod 的移植狩技请求路径。黑屏/换区重生只是让这个
+  潜在不一致暴露出来，并不只针对绝对回避这一种狩技。
+- 2.0.234 根因修复（arts.inc，sync_art_slots）：
+  * 同步时同时把两个原版槽 `FIELD(uint16_t, record + 4, 2*slot)` 写成当前书的
+    `equipped_art(slot)`，并清空 `ART_SELECTION`。
+  * 该同步在切书、设置狩猎技更改、预览装载/猫车重生后重载等时机都会执行，
+    因此原版槽与当前书两槽保持一致；不论装备的是锚泊、流转、冲天、绝对回避、
+    绝对准备还是空槽，都以当前书为准。
+- 2.0.234 每帧自愈（arts.inc，update_art_charge）：
+  * 如果游戏在重生/读档/菜单等路径重写了原版槽，发现
+    `record+4+2*slot != current_art_ids[slot]`（用已缓存的当前书ID，不再每帧
+    调用 equipped_art）就立即调用 sync_art_slots 重写两个原版槽，并记录
+    `native art slots resynced to current book: book=%s slot0=%u slot1=%u`。
+  * 正常帧只多两次16位读取和比较，不分配内存、不写盘、不调用狩技查询；
+    只有确实被游戏改写时才走重写分支。
+  * 这是对原版槽的唯一权威来源修复，不是动作层临时兜底；切书时猫车也不影响，
+    因为重生后下一帧就会重新同步。
+- 2.0.234 动作层只保留诊断（ground.inc，lance_action 顶部、其它受击/防御处理之前）：
+  * 如果仍出现原版引擎要发绝对回避、但 action 不在当前书两槽中的情况，只打日志：
+    `native absolute art outside current book: action=%u param=0x%x book=%s slot0=%u
+    slot1=%u raw0=%u raw1=%u selection=%u`，**不改发、不阻断**。
+  * 这样不会再出现“只针对某一种狩技”的兜底逻辑；若日志出现此错误，就说明原版
+    槽同步本身仍有遗漏，应继续查同步时机而不是在动作层硬拦。
+  * ukemi-c ZL+B 绝对回避本来就来自强制逃逸，不是原版狩技槽选择；它不受此诊断影响。
+- 开发验证阶段按规则用 `--logs`：build/test/reloc PASS（jump=15，88写入）；
+  ABI(2,0,234)、module id `MHGU.Lance.P13.zrguard234`；NRO 557,056字节 /
+  `86f40c91508c135763ea952bc377a0a9be509c4a5187a82bf7f8698139d40509`。
+- 用户最终说「发布吧，一时半会也遇不到，很难测」后，按规则关闭打印日志，用不带
+  `--logs` 的正式构建重新编译：ABI(2,0,234)、module id `MHGU.Lance.P13.zrguard234`；
+  启动/受击/耗耐/切书/原版槽诊断等 `[rise-lance]` 调试字符串均未编入；
+  build/test/reloc PASS（jump=14，87写入）；NRO 524,288字节，SHA-256
+  `85c51d93cf8150ef629af1bd46edf0c1ce040dbb7a72dba256ef30f1ac47d73a`；ARC未改。
+  正式版安装本地并同步平板，正式发布到 GitHub v2.0.234 Release。
+- 2.0.233 的发布尝试已中止：临时推送的 main/tag 已恢复为发布前 v2.0.227，
+  没有创建 v2.0.233 Release。
+
+本版为 2.0.233（切书跳步下悬崖方向按真实移动方向）：
+- 用户先问：「看一下日志看看切书跳步下悬崖的方向有没有对不上下去之前的移动方向。
+  我感觉对不上」，随后明确「没有反，只是歪了」。
+- 平板实时日志（build2.0.232）：
+  * 一次切书跳步为 `move=67` = SWAP_EVADE_L（左跳）；
+  * 触发 `high cliff ahead -> action38 ... dir=63721 drop=1800.0 dist=96.0 frame=13.0`。
+- 核对切书跳步片段的根位移（GU 局部 +Z 前、+X 左）：
+  * 左跳第10帧单帧步进约(16.0,6.5)，方向约偏左68°；第11–13帧单帧约63°→45°；
+    前10帧累计约偏左75°、前13帧累计约偏左70°；
+  * 右跳第10帧单帧约偏右61°、第13帧单帧约偏右51°（前13帧累计约偏右62°）；
+  * 旧 `swap_evade_move_heading` 对左右跳固定使用 ±90°，确实比片段真实移动方向
+    更横向，所以不是反了，而是“歪了”。
+- 2.0.233 修复：
+  * 切书跳步期间在 ground 里保存最近4帧位置，最多取3帧前的位移
+    `swap_evade_dir_x/dz`（约50ms窗口，平滑根位移的小台阶）；
+  * 新增 `heading_from_vector(dx,dz)`，用现有 `lance_sine` 在256个朝向中取与位移
+    点积最大者，换算成16位朝向；
+  * 高崖探测与 action38 起跳优先使用这个真实位移方向
+    `heading_from_vector(swap_evade_dir_x, swap_evade_dir_z)`；只有在刚开始、尚无
+    有效位移样本时才退回原固定 ±90° 名义方向；
+  * 新增日志 `swap evade cliff aim: move=%u start=%u nominal=%u actual=%u live=%u dx=%.1f dz=%.1f`，
+    随后既有 `high cliff ahead -> action38` 的 `dir=` 就是实际采用方向。
+  * 小台阶跳步、切书跳步末帧转人车朝向、输入窗口等保持原逻辑不变。
+- 开发验证阶段按规则用 `--logs`：ABI(2,0,233)、module id
+  `MHGU.Lance.P13.zrguard233`；build/test/reloc PASS（jump=15，88写入）；
+  NRO 557,056字节 / `5d41c4781c2561fab8f69b8b57673ac6fdd23b859c5db8851d8ba24010623951`。
+- 用户曾说「好，发一版」，按规则关闭打印日志，用不带 `--logs` 的正式构建重新编译：
+  * ABI(2,0,233)、module id `MHGU.Lance.P13.zrguard233`；
+  * 启动日志已不打印（`riseLance Unbound build`/受击/耗耐/切书调试字符串均未编入），
+    正式版不打 `swap evade cliff aim` 或其它调试日志；
+  * build/test/reloc PASS（jump=14，87写入）；NRO 524,288字节，SHA-256
+    `b75cffc2cbfeb718106566e4efccbb854b4b277fea530b813931619dd2516a3b`；ARC未改；
+  * 正式版安装本地并同步平板，原计划同步 GitHub `v2.0.233` Release；
+    但发布前用户又报告冲天书打出绝对回避，**发布已暂停**，GitHub main/tag 已恢复
+    v2.0.227，没有创建 v2.0.233 Release。该静默构建只作为本地记录保留。
+
+本版为 2.0.232（盾车耗耐对照人车加倍）：
+- 用户先批准发布 2.0.231，随后暂停并反馈：
+  「等一下，还不能发一版，盾车的耐力消耗比人车低。感觉是人车的一半。」
+- 对应关系：
+  * 人车 = `INPUT_DASH`，走原版 Dash Attack（action16:3 / motion0x566）；
+  * 盾车 = `INPUT_SHIELD_RUN`，走本 Mod 的盾牌冲锋 SHIELD_RUN。
+- 2.0.230/2.0.231 给盾车设的持续耗耐为
+  `SHIELD_RUN_STAMINA_PER_FRAME = 1`（每60Hz帧1内部点，约60内部/秒、
+  15显示耐力/秒；满600约10秒），恰好只有用户实机感受的人车约一半。
+- 2.0.232 改为 `SHIELD_RUN_STAMINA_PER_FRAME = 2`：每60Hz帧2内部点
+  （约120内部/秒、30显示耐力/秒；满600约5秒；完整106帧约耗212内部点≈
+  53显示耐力）。仍用递减cap压住自然恢复，外部扣得更低时cap跟随；
+  耗尽进入SHIELD_STOP；晚和弦先出冲刺步再变盾车的160退款逻辑不变。
+- 本次是发布前的新修改，按用户新规则：
+  * 发布版必须关闭打印日志；
+  * 每次新修改必须重新打开打印日志。
+  因此 2.0.232 仍用 `build_lance.py --logs` 构建，版本号升到2.0.232；
+  **本次未推 GitHub、未建 Release**，等用户实机确认后再按发布流程关闭日志发布。
+- 测试/哈希：ABI(2,0,232)、module id `MHGU.Lance.P13.zrguard232`、启动日志2.0.232；
+  build/test/reloc PASS（jump=15，88写入）；NRO 557,056字节，SHA-256
+  `b4a5448786b45c3c811bda45792653af44f5f93998a503e72ba4d38de91801e7`；ARC未改。
+
+本版为 2.0.231（冲天/流转：防后仰、防坐地，不防吹飞）：
+- 用户反馈：
+  「冲天和流转加防止后仰，但不防吹飞的效果。这gu好多蹭一下就后仰的怪物动作，
+  搞到有消耗的狩技居然被轻易打停不合理」
+  「防止后仰防止坐地上，崛起是有这两个状态的，gu不了解」。
+- GU 的 group 0x40 受击动作按 handler 逆向分开处理（不整组屏蔽）：
+  * 已拦截的普通受击/坐地族：0x04、0x05、0x08、0x19、0x24、0x8b，
+    都走 handler 0x4ba82c 的短后仰或落地坐倒/起身流程；其中 0x04/0x05/
+    0x19/0x24 在既有实机日志出现过，0x08/0x8b 为同 handler 静态同族。
+  * 仍放行的吹飞/击落族：0x51（handler variant6，逻辑动作ID 0x3fb，发射速度约50）、
+    0x06/0x07（handler 0x4bb164 的另一吹飞/抛出族）以及 0x21/0x22
+    （击飞/坠落发射）。咆哮、眩晕、连打/拘束等也不拦。
+  * 既有 2.0.227 的风压/震防（0x02/0x03、0x10/0x11/0x12、0x13/0x14）
+    和冲天奔跑中的坠落保护原样保留。
+- 生效范围只在两套完整狩技的动作期间，普通长枪攻击不加此保护：
+  * 冲天：SKY_START → SKY_UP → SKY_DOWN → SKY_LAND 全程（含落地收招）；
+  * 流转：SPIRAL、SPIRAL_SECOND、SPIRAL_FINISH 以及 PULL_LEFT/RIGHT/
+    BACK/LATE/LATE_BACK 全程。
+- 实现位置：ground.inc 的 lance_action 入口，在原生动作执行前对匹配的
+  group/action 返回0；伤害本身仍正常结算，只取消受击硬直/坐地动作及其
+  附带击退速度。日志为
+  `art flinch/down immunity: move=%u blocked group=0x%x action=0x%x`；
+  其它未列出的 group0x40 仍打 `art other group0x40 reaction allowed` 供排查。
+- 仍为 `build_lance.py --logs` 带日志构建；启动日志2.0.231。
+- 测试/哈希：ABI(2,0,231)、build/test/reloc PASS（jump=15，88写入）；
+  NRO 557,056字节，SHA-256
+  `cb50b9de4b60e8f6d9faabaa44bd7b46ba01b9d95f5fc5ff20fe0ae1fced2949`；ARC未改。
+  按用户发布规则，本版只本地安装并同步平板，**不推GitHub、不建Release**。
+
+本版为 2.0.230（盾牌冲锋耐力 + 冲刺步半速恢复 + 横扫充能节拍提示）：
+- 用户反馈：
+  「盾牌冲锋没有消耗耐力，然后，假如按键不同时，先出了冲刺步才触发冲锋，
+  会导致多消耗了一次垫步量的耐力，不加猫饭不吃肉默认状态下最多也就跳四步，
+  白亏一个垫步的量影响很大」
+  以及「横扫充能多加两次特效和音效，就是蓄力三分之一闪响一次，三分之二一次，
+  满了一次，这样可以数节拍满了就松手」。
+- ① 盾牌冲锋(SHIELD_RUN)持续耗耐：
+  * 旧代码 `if (move == SHIELD_RUN) stamina(actor, -5.f);` 与每帧
+    `stamina(actor, -.25f * step)` 都走原生r1=0；配合自然恢复后实际几乎不耗耐。
+  * 2.0.230 改为递减上限法：进入SHIELD_RUN时记录当前耐力为
+    `shield_run_stamina_cap`；每60Hz帧扣 `SHIELD_RUN_STAMINA_PER_FRAME=1`
+    （内部单位；约60内部/秒、15显示耐力/秒），写回STAMINA并更新cap；
+    自然恢复不能把耐力抬回cap之上；原生扣得更低时cap跟随。600满耐力约10秒耗尽；
+    SHIELD_RUN最长106帧约耗106内部点（约26.5显示耐力）。
+  * cap耗尽时进入既有 SHIELD_STOP；其它退出（格挡、收尾、被打断）由clear_ground清掉。
+  * 新增日志 shield charge stamina drain start / drain（约每100点）/ exhausted。
+- ② 晚一点完成和弦时，冲刺步被取消为盾牌冲锋，退回多扣的冲刺步耐力：
+  * begin_move_at 在启动冲刺步时记录实际扣掉量 `dash_stamina_spent`
+    （before-after，保留原生技能减免结果）。
+  * 若当前ground是DASH_F..DASH_B且新动作是SHIELD_RUN：
+    - 进入盾牌冲锋前用原生即时入口把这份实际扣掉的量加回去（一次）；
+    - 新盾牌冲锋的持续耗耐cap从退回后的耐力开始；
+    - 记录 `guard dash -> shield charge stamina refund` 日志。
+  * 同时按下ZR+X+A直接出冲锋时没有冲刺步，不触发退款；其它冲刺步过渡
+    （盾击、飞身跃入、垫步等）不退款。冲刺步自身的160消耗仍保留。
+- ③ 冲刺步恢复改为“不阻止、半速”：
+  * 2.0.226~2.0.229 冲刺步和垫步共用 stamina_hold 锁耐，导致冲刺步整段不恢复，
+    手感像“做完动作才开始恢复”。用户指出Rise不会阻止恢复，只是恢复速度约为
+    平时的一半。
+  * 2.0.230 把冲刺步从 stamina_hold 锁耐中移出：扣耐后的下一帧开始就让原生
+    自然恢复进行；新增 dash_recovery_prev/live 与 halve_dash_recovery()：
+    每帧记录原生恢复后的STAMINA，若大于上次样本则只保留增量的一半
+    （current = previous + (current - previous) * .5f），负变化照常传递。
+    这样冲刺步期间恢复速度约为平时一半，动作结束clear_ground后恢复正常速度。
+  * 垫步仍保留 stamina_hold 锁耐（原生垫步期间不恢复）；盾牌冲锋仍用递减cap；
+    二者行为不被本项改变。
+  * 同步在 update_ground 开头与 style.c forge_onUpdate 记录前调用 half-recovery。
+- ④ 横扫充能三拍：
+  * 现有满蓄力（charge>=30）的闪光+音效保留；新增三分之一（10）和三分之二（20）
+    两个节点，同样调用原满蓄力用的 Rising charge 闪光 UID501 / 音效 selection 9(FX)
+    与 selection 5(2变体)。
+  * 用 `ground.sweep_charge_stage` 记录已发节点，保证每段蓄力每个节点只响一次；
+    60fps下约在F40、F50、F60各闪一次响一次（满蓄力仍为原F60）。
+  * 每次新闪光前先结束旧的charge flash proof，避免多次闪光丢失或残留。
+  * 新增日志 sweep charge one third / two thirds / full。
+- 仍为 `build_lance.py --logs` 带日志构建；启动日志2.0.230。
+- 测试/哈希：ABI(2,0,230)、build/test/reloc PASS（jump=15，88写入）；
+  NRO 557,056字节，SHA-256
+  `22fb9d20a9d5f6cdcf579cdb47a0c33de218d68958aa5952ac893fd53198de44`；ARC未改。
+  按用户发布规则，本版只本地安装并同步平板，**不推GitHub、不建Release**。
+
+本版为 2.0.229（切书跳步下悬崖修复）：
+- 用户反馈：「切书跳步下不去悬崖，然后垫步下去了。垫步之前也是下不去然后
+  修好了的」。
+- 日志证据（平板 log.txt，build 2.0.228，2026-12-31 23:49:37，185,825字节）：
+  * 第二段切书后的跳步为 SWAP_EVADE_R（move=65/motion0x51c）；它只走了
+    update_ground 顶层的小台阶 floor probe（大量 `floor probe stepped up ...`），
+    没有 HOP_F 专用的悬崖探测；
+  * 随后HOP_F（move30）在L1874 F7触发
+    `high cliff ahead -> action38: move=30 dir=59780 drop=1804.1 dist=160.0`，
+    进入action38并落到下层（L1886 pos y=-7.0）。即垫步能下、切书跳步不能下的差异。
+- 2.0.229 修复（ground.inc）：
+  * 在 HOP_F 的 high-cliff 块之后，为 `is_swap_evade(ground.move)` 增加同样的
+    每帧高崖探测。方向用切书跳步片段的实际移动方向：
+    `cliff_direction = swap_evade_move_heading(ground.move, ground.swap_evade_heading)`，
+    而不是old facing/小台阶step_direction。
+  * 当 `probe_cliff_ahead(actor, cliff_direction, ...)` 得到 drop>120 时：
+    面向cliff_direction，打同一行日志 `high cliff ahead -> action38: move=%u
+    dir=%u drop=%.1f dist=%.1f frame=%.1f y=%.1f`，clear_ground、
+    PHYSICS_MODE=2、native_action(actor,16,38,0) 并返回；进入原版跳下链。
+  * 适用于 SWAP_EVADE_F/R/B/L 四个方向；原动作结束后的 `is_swap_evade` physics2
+    native step jump块保留，不重复触发；小台阶probe、切书跳步自身位移/输入窗口/
+    朝向修正均未改。不影响盾撞全程有防、风压防震等2.0.228内容。
+- 仍为 `build_lance.py --logs` 带日志构建；启动日志2.0.229。按用户新规则，本次
+  只本地构建/测试/安装并同步平板，**未推GitHub、未建Release**。
+- 测试/哈希：ABI(2,0,229)、build/test/reloc PASS（jump=15，88写入）；
+  NRO 557,056字节，SHA-256
+  `eba0a6de2a34b4464e6edbf4c0aa283af90e5a1465f05ca3775fcc48e3396509`；ARC未改。
+
+本版为 2.0.228（盾撞全程有防）：
+- 用户要求：「全程有防」。
+- 背景确认（2.0.227时）：
+  * TACKLE 导入动作 M_TACKLE=228、F_TACKLE=156（156帧）；
+  * 原 `guard_end=42`，而 `guarding = guard_end==255 || frame<guard_end`，
+    所以 GUARD_FLAG 只在 F0–F41 设置；
+  * 若一直按住ZR，F42–F51无防、F52通过guard_cancel_frame(TACKLE)=52回原生举盾；
+    若松开ZR，F42–F155后半段收招无防。
+- 2.0.228 改动：
+  * `ground_motions[TACKLE]` 由 `{POSE(TACKLE,42,34,42), ...}` 改为
+    `{POSE(TACKLE,42,34,255), ...}`，即 guard_end=255。
+  * `guarding` 对 TACKLE 从F0一直成立到动作结束，所以：
+    - 松开ZR完整播完时，F0–F155全程有GUARD_FLAG（防御判定）；
+    - 按住ZR时，F0–F52全程有防（F42–F51空窗消失），F52仍按原有逻辑取消回
+      原生举盾；这次没有删F52回盾取消，也没有改攻击命中窗/伤害/后摇/其它动作。
+  * 盾撞的其它输入窗口、follow=42、buffer=34、hit window9–42、F52 guard-cancel
+    均未改；其它动作guard_end未改。
+- 日志仍沿用 `build_lance.py --logs`（本版继续有日志），启动日志2.0.228。
+- 测试/哈希：ABI(2,0,228)、build/test/reloc PASS（jump=15，88写入）；
+  NRO 557,056字节，SHA-256
+  `bf9a23e667fd13d8c5124f241e78027de991394bd7ba498fd6db9b1844543050`；ARC未改。
 
 本版为 2.0.227（冲天/流转：防风压防震）：
 - 用户要求：「冲天和流转改成防风压防震」。
@@ -4643,6 +4885,116 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
       stick±45°/137/138选择。测试新增常量/旧条件不存在/新条件断言；ABI(2,0,222)、
       启动 riseLance Unbound build 2.0.222 loaded；build/test/reloc PASS；NRO 552,960
       / 17108a48c44269969e91eba4face638f1d8b634e65e88d2795bcd8a2bf48c2ec；ARC未改。
+   · 2.0.234 修复猫车后蓝书启动原版绝对回避：
+      用户报告「冲天书打出了一次绝对回避」并问是否与猫车有关。build2.0.233日志：
+      L1319左右 one-second-revive 猫车（death timer clamped to60, cart wake skipped），
+      L1899（仍在BLUE，HUD earlier blue47/50、无切书）trace state=16 action=11
+      motion0x569 frame34 held0x200后，直接 absolute art invulnerability action=1 frames=80
+      → state=16384 action=1 motion0x60c；无ukemi-c FORCE、无art start，是原版引擎用旧
+      狩技槽直接发group0x4000 action1。L1454另一次绝回是ukemi-c受击ZL+B正常触发，
+      不是这次问题。根因：sync_art_slots只改Mod自身picks/费用，没写原版装备记录
+      record+4的两个槽；原版命令扫描可绕过art_get直接读旧槽，所以猫车重生或切书后
+      可能按旧书发绝对回避/其它狩技。2.0.234在arts.inc sync_art_slots中把
+      FIELD(uint16_t, record+4, 2*slot)写成当前书equipped_art(slot)并清ART_SELECTION，
+      切书/设置更改/重载预览时都同步；update_art_charge每帧检查原版槽若被游戏改写
+      立即sync_art_slots重写并记录native art slots resynced to current book。
+      ground.inc lance_action顶部只留诊断（若绝对回避action不在当前书两槽则记录
+      native absolute art outside current book，不改发/不阻断）；动作层兜底已删除，
+      因为切书写原版槽+每帧自愈才是唯一权威来源，兜底会掩盖同步遗漏且只覆盖部分情况。
+      ABI(2,0,234)、启动2.0.234、module id MHGU.Lance.P13.zrguard234；build/test/reloc
+      PASS（jump15，88写入）；NRO 557,056 /
+      86f40c91508c135763ea952bc377a0a9be509c4a5187a82bf7f8698139d40509；
+      ARC未改。开发阶段--logs开启。用户最终「发布吧，一时半会也遇不到，很难测」后
+      关闭打印日志正式构建：NRO 524,288 / 85c51d93cf8150ef629af1bd46edf0c1ce040dbb7a72dba256ef30f1ac47d73a
+      （jump14，87写入，build/test/reloc PASS，调试字符串均未编入），ARC未改；
+      正式版安装本地/平板并发布GitHub v2.0.234 Release。
+   · 2.0.233 切书跳步下悬崖方向按真实位移：
+      用户问「切书跳步下悬崖的方向有没有对不上下去之前的移动方向。我感觉对不上」，
+      随后明确「没有反，只是歪了」。平板build2.0.232日志：move=67 SWAP_EVADE_L，
+      high cliff ahead dir=63721 frame=13。片段根位移显示左跳第10帧单帧偏左约68°、
+      第13帧单帧偏左约45°（前13帧累计约70°），右跳第10/13帧单帧约-61°/-51°；
+      旧swap_evade_move_heading固定±90°
+      确实更横向。2.0.233在ground加最近4帧位置轨迹，update_ground开头
+      update_swap_evade_direction取最多3帧位移swap_evade_dir_x/dz；新增
+      heading_from_vector用lance_sine 256点最大点积换朝向。高崖探测/action38优先用
+      actual方向，仅无位移样本时退回nominal ±90；新增日志swap evade cliff aim
+      （start/nominal/actual/live/dx/dz），随后high cliff ahead的dir=实际值。
+      小台阶跳步/末帧转人车朝向不变。ABI(2,0,233)、启动2.0.233、module id
+      MHGU.Lance.P13.zrguard233；build/test/reloc PASS（jump15，88写入）；
+      NRO 557,056 / 5d41c4781c2561fab8f69b8b57673ac6fdd23b859c5db8851d8ba24010623951；
+      ARC未改。开发验证时--logs开启。用户确认「好，发一版」后关闭打印日志重新出正式包：
+      NRO 524,288 / b75cffc2cbfeb718106566e4efccbb854b4b277fea530b813931619dd2516a3b
+      （jump14，87写入，build/test/reloc PASS），ARC未改；正式版曾安装本地/平板并临时
+      推送GitHub main/tag，但随后用户报告冲天书打出绝对回避，发布暂停并已把
+      main/tag恢复为发布前v2.0.227；没有创建v2.0.233 Release。
+   · 2.0.232 盾车耗耐对照人车加倍：
+      用户暂停发布并反馈「盾车的耐力消耗比人车低。感觉是人车的一半」。确认
+      INPUT_DASH=人车（原版Dash Attack action16:3/motion0x566），INPUT_SHIELD_RUN=盾车
+      （SHIELD_RUN）。2.0.231盾车持续耗耐SHIELD_RUN_STAMINA_PER_FRAME=1（1内部点/60Hz帧，
+      约15显示/s、满600约10s），改2.0.232为2（约30显示/s、满600约5s、106帧约耗212≈
+      53显示）。递减cap/外部更低跟随/耗尽SHIELD_STOP/晚和弦160退款不变。本次按新规则
+      重新打开--logs（新修改必开日志），ABI(2,0,232)、启动2.0.232、module id
+      MHGU.Lance.P13.zrguard232；build/test/reloc PASS（jump15，88写入）；NRO 557,056 /
+      b4a5448786b45c3c811bda45792653af44f5f93998a503e72ba4d38de91801e7；ARC未改。
+      **未推GitHub/未建Release**，待实机确认。
+   · 2.0.231 冲天/流转防后仰、防坐地（不防吹飞）：
+      用户反馈「冲天和流转加防止后仰，但不防吹飞；gu好多蹭一下就后仰的怪物动作，
+      有消耗的狩技被轻易打停不合理」，并补充「防止后仰防止坐地上，崛起是有这两个
+      状态」。①ground.inc新增is_flinch_or_grounded_knockdown_reaction，只匹配
+      group0x40的act 0x04/0x05/0x08/0x19/0x24/0x8b（handler0x4ba82c普通受击/
+      坐地族），在lance_action最前面当is_windproof_tremorproof_art(ground.move)时
+      返回0并记录art flinch/down immunity日志；伤害不改。②仍放行0x51（variant6，
+      逻辑动作ID0x3fb，速度约50的大吹飞）、0x06/0x07（handler0x4bb164另一吹飞族）、
+      0x21/0x22（击飞/坠落），以及咆哮/眩晕/拘束；2.0.227风压防震和冲天fall保护不变。
+      ③覆盖冲天SKY_START..SKY_LAND全程与流转SPIRAL/SECOND/FINISH和PULL_*全程。
+      ABI(2,0,231)，
+      module id MHGU.Lance.P13.zrguard231，启动2.0.231；build/test/reloc PASS
+      （jump15，88写入）；NRO 557,056 / cb50b9de4b60e8f6d9faabaa44bd7b46ba01b9d95f5fc5ff20fe0ae1fced2949；
+      ARC未改。仅本地/平板，未推GitHub、未建Release。
+   · 2.0.230 盾牌冲锋持续耗耐/晚和弦退款 + 冲刺步半速恢复 + 横扫充能1/3、2/3提示：
+      用户反馈「盾牌冲锋没有消耗耐力」及「按键不同时先出冲刺步再触发冲锋，
+      多消耗一次垫步量；默认最多跳四步，白亏一个垫步影响很大」；又要求横扫充能
+      在1/3、2/3各闪响一次（满一次仍保留）方便数拍。①SHIELD_RUN移除旧-5与
+      -.25*step调用，新增shield_run_stamina_cap递减上限：每60Hz帧扣
+      SHIELD_RUN_STAMINA_PER_FRAME=1内部点，写回STAMINA并压住自然恢复；
+      600约10秒耗尽，106帧完整段约106内部点；耗尽进SHIELD_STOP；clear_ground清cap。
+      日志drain start/drain/exhausted。②begin_move_at记录冲刺步实际扣量
+      dash_stamina_spent；若from_dash且新动作SHIELD_RUN，则在开始新动作后用
+      原生即时入口退回该实际量（一次），并记录guard dash -> shield charge
+      stamina refund；盾牌冲锋cap从退款后耐力开始。直接和弦没有冲刺步不退款，
+      其它冲刺步后续不退款。③CHARGE新增sweep_charge_stage和
+      SWEEP_THIRD_CHARGE=10/SWEEP_TWO_THIRDS_CHARGE=20，在1/3、2/3、full(30)
+      各触发一次charge flash（FX UID501）和原满蓄力同款音效（FX sel9、sound sel5x2），
+      并在新闪光前结束旧charge_flash.proof；满蓄力charged/auto release不变。
+      60fps约F40/F50/F60。日志sweep charge one third/two thirds/full。
+      又补：冲刺步不再用stamina_hold锁到动作结束，改为扣耐后立即允许原生恢复，
+      但新增dash_recovery_prev/live与halve_dash_recovery，每帧只保留正向恢复
+      增量的一半（current=previous+(current-previous)*.5f），即恢复约平时半速；
+      垫步仍hold锁耐，盾牌冲锋仍cap持续耗耐。在update_ground开头和style
+      forge_onUpdate记录前调用。
+      仍--logs带日志，ABI(2,0,230)，build/test/reloc PASS（jump15，88写入）；
+      NRO 557,056 / 22fb9d20a9d5f6cdcf579cdb47a0c33de218d68958aa5952ac893fd53198de44；
+      ARC未改。仅本地/平板，未推GitHub、未建Release。
+   · 2.0.229 切书跳步 SWAP_EVADE 高崖前 action38：
+      用户反馈「切书跳步下不去悬崖，然后垫步下去了。垫步之前也是下不去然后修好了的」。
+      平板log(build2.0.228,185,825字节)末段：SWAP_EVADE_R(move65/0x51c)只走小台阶
+      floor probe未声明崖；随后HOP_F在F7 `high cliff ahead -> action38 drop=1804.1
+      dist=160.0` 下到y=-7。2.0.229在HOP_F高崖块后新增is_swap_evade同款每帧
+      probe_cliff_ahead，方向用swap_evade_move_heading(move,swap_evade_heading)；
+      drop>120则face该方向、clear_ground、PHYSICS_MODE=2、native_action(16,38,0)
+      并返回。F/R/B/L都适用；既有physics2 native step jump保留不重复；其它输入/
+      小台阶/朝向未改。仍--logs带日志，ABI(2,0,229)，build/test/reloc PASS
+      （jump15，88写入）；NRO 557,056 / eba0a6de2a34b4464e6edbf4c0aa283af90e5a1465f05ca3775fcc48e3396509；
+      ARC未改。仅本地/平板，未推GitHub、未建Release。
+   · 2.0.228 盾撞全程有防：
+      用户要求「全程有防」。原TACKLE guard_end=42而F_TACKLE=156，GUARD_FLAG只
+      F0–F41；F42–F155后段无防（按住ZR则F42–F51空窗，F52回原生举盾）。2.0.228把
+      [TACKLE]的guard_end由42改255（其余follow42/buffer34、命中9–42、F52
+      guard-cancel不变）。松ZR播完整段时F0–F155全程有防御旗标；按住ZR时F0–F52
+      连续有防，F52照旧回原生举盾。其它动作防御窗口不变。仍为--logs日志开启构建；
+      ABI(2,0,228)，build/test/reloc PASS（jump15，88写入）；NRO 557,056
+      / bf9a23e667fd13d8c5124f241e78027de991394bd7ba498fd6db9b1844543050；ARC未改。
+      本次按新发布规则仅本地/平板，不推GitHub，等用户确认是好版本再发。
    · 2.0.227 冲天/流转防风压防震：
       用户要求「冲天和流转改成防风压防震」。新增is_windproof_tremorproof_art覆盖
       SKY_START..SKY_LAND、SPIRAL/SPIRAL_SECOND/SPIRAL_FINISH和
@@ -9153,10 +9505,10 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
   · check_relocations.py PASS
 
 NRO：
-  大小 552960 字节
-  module id: MHGU.Lance.P13.zrguard227
-  onLoad: Forge 2.0.227，插件名「riseLance: Unbound Edition」
-  SHA-256: 54d065e3de4df6b6a90997af0f50017794e571f7629dca53a709fd203b5de775
+  大小 524288 字节
+  module id: MHGU.Lance.P13.zrguard234
+  onLoad: Forge 2.0.234，插件名「riseLance: Unbound Edition」
+  SHA-256: 85c51d93cf8150ef629af1bd46edf0c1ce040dbb7a72dba256ef30f1ac47d73a
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节
