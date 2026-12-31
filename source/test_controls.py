@@ -274,7 +274,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 222), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 223), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -704,6 +704,22 @@ def main() -> int:
     assert "heading != charge_jump_chain_heading" not in ground
     assert "charge jump attack input: action=%u motion=0x%x frame=%.1f physics=%u" in ground
     assert "charge jump late attack: heading=%u action=%u motion=0x%x frame=%.1f" in ground
+    assert "static void charge_air_hit_begin(Word actor)" in ground
+    assert "static void charge_air_hit_close(Word actor)" in ground
+    assert "static void charge_air_hit_refresh(Word actor)" in ground
+    assert "AERIAL_DASH_POWER = 11, AERIAL_DASH_HIT_STOP = 4," in ground
+    assert "unsigned power = (4 * AERIAL_DASH_POWER + 4) / 5;" in ground
+    assert "call(0x2b7240, actor, 0, 8, 0);" in ground
+    assert "charge jump aerial dash hit start: action=%u motion=0x%x frame=%.1f power=%u hit_id=%u" in ground
+    assert "charge jump aerial dash hit end: action=%u motion=0x%x frame=%.1f landed=%u" in ground
+    assert "FIELD(float, actor, HIT_TIME) = 120.f;" in ground
+    assert "bool air_dash = motion == 0x598 &&" in ground
+    assert "FIELD(uint8_t, actor, PHYSICS_MODE) == 2 && !landed(actor) &&" in ground
+    assert "charge_air_hit_begin(actor);" in ground
+    assert "charge_air_hit_refresh(actor);" in ground
+    assert "charge_air_actor = actor;" in ground
+    assert "charge_air_ttl = 180;" in ground
+    assert "if (charge_air_ttl && --charge_air_ttl == 0) charge_air_actor = 0;" in ground
     assert "charge jump landing: attack -> no extra landing thrust frame=%.1f" in ground
     assert "static bool charge_jump_landing_follow(Word actor, enum Input input," in ground
     assert "if (input != INPUT_TACKLE && input != INPUT_STEP) return false;" not in ground
@@ -1106,10 +1122,17 @@ def main() -> int:
     assert "power guard stamina drain start: stamina=%.1f" in ground
     assert "float power_cap = power_guard_drain_cap;" in ground
     assert "if (power_stamina < power_cap) power_cap = power_stamina;" in ground
-    assert "power_cap -= .35f * power_step;" in ground
+    assert "power_cap -= 1.f * power_step;" in ground
+    assert "power_cap -= .35f * power_step;" not in ground
+    assert "power guard stamina drain: frame=%.1f stamina=%.1f" in ground
     assert "FIELD(float, actor, STAMINA) = power_cap;" in ground
     assert "power guard stamina exhausted -> POWER_END: stamina=%.1f" in ground
     assert "stamina(actor, -.35f * FIELD(float, actor, 28));" not in ground
+    assert "static void stamina_instant(Word actor, float amount)" in ground
+    assert "((SpendStamina)(uintptr_t)(base + 0x2a3e50))(actor, 1, amount);" in ground
+    assert "stamina(actor, -12.5f);" not in ground
+    assert "stamina_instant(actor, -80.f);" in ground
+    assert "hop stamina cost: move=%u before=%.1f after=%.1f" in ground
     assert "unsigned book_chord = HUNTER_ZL | HUNTER_X | HUNTER_A;" in ground
     assert "book_switch_pending = true;" in ground
     assert "active_book = book_switch_target & 1u;" in ground
@@ -1142,7 +1165,7 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.222 loaded" in style
+    assert "riseLance Unbound build 2.0.223 loaded" in style
     assert "update_absolute_art_draw(bound_actor);" in style
     assert "update_absolute_art_guard(bound_actor);" in style
     assert "update_draw_attack_step_jump(bound_actor);" in style

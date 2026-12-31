@@ -55,6 +55,10 @@ enum {
     LANCE_GROUND_ACTION = 0x19, LANCE_GUARD_ACTION = 0x16, LANCE_JUMP_THRUST = 0x56,
     LANCE_DASH_ACTION = 3, SWEEP_RELEASE_FRAME = 42, SWEEP_CHARGE_START = 30,
     SWEEP_FULL_CHARGE = 30, SWEEP_AUTO_RELEASE = 60,
+    /* Rise's Aerial Dash Attack (lance row 15) is the airborne continuation
+     * of Dash Attack: base MV 11, hit-stop type/level 4.  It uses the same
+     * cutting collision as the other running thrusts (GU HDP row 8). */
+    AERIAL_DASH_POWER = 11, AERIAL_DASH_HIT_STOP = 4,
     ANCHOR_HOLD_EXIT = 20, ANCHOR_STRIKE_START = 64, ANCHOR_STRIKE_END = 78,
     ANCHOR_TURN_SPEED = 65536 / 64, ANCHOR_CHAIN_TURN_SPEED = 65536 / 32,
     SPIRAL_FIRST_LUNGE = 56, LANCE_TRANSITION_BLEND = 10,
@@ -331,6 +335,14 @@ static bool charge_landing_fast;
 static Word charge_attack_frame_actor;
 static unsigned charge_attack_frame_motion;
 static Word charge_attack_frame_bits;
+/* 2.0.223: B+forward during the native Dash Attack arms an airborne rank-4
+ * hit for motion 0x598 (Rise Aerial Dash Attack).  The hit is a continuous
+ * row-8 collision with MV 11 until 0x596 (aerial thrust) or touchdown. */
+static Word charge_air_actor;
+static uint8_t charge_air_ttl;
+static Word charge_air_hit_actor;
+static uint16_t charge_air_hit_id;
+static bool charge_air_hit_live;
 static bool charge_thrust_steering;
 static Word charge_chord_actor;
 static uint8_t charge_chord_ttl;
@@ -500,6 +512,7 @@ static float whiff_reguard_ttl;
 static const float WHIFF_REGUARD_GRACE_FRAMES = 30.f;
 static Word power_guard_drain_actor;
 static float power_guard_drain_cap;
+static unsigned power_guard_drain_bucket;
 /* After a guard dash or shield tackle, return to the native guard loop
  * directly instead of letting the state machine replay the guard raise. */
 static Word guard_return_actor;
@@ -1652,6 +1665,16 @@ static void stamina(Word actor, float amount)
     ((SpendStamina)(uintptr_t)(base + 0x2a3e50))(actor, 0, amount);
 }
 
+/* 2.0.223: SpendStamina(actor, 0, amount) treats amount as a per-second rate
+ * and multiplies it by actor+0x1c.  Passing a one-shot cost through the old
+ * helper therefore debited only amount * dt (the hop's -12.5 became about
+ * -0.2).  The native flag 1 selects an immediate cost and keeps the game's
+ * own stamina-cost modifiers/clamping. */
+static void stamina_instant(Word actor, float amount)
+{
+    ((SpendStamina)(uintptr_t)(base + 0x2a3e50))(actor, 1, amount);
+}
+
 static bool play_lance_motion(Word actor, unsigned slot, float start, float speed, unsigned blend)
 {
     PlayMotion play = (PlayMotion)(uintptr_t)FIELD(Word, FIELD(Word, actor, 0), 0xc4);
@@ -1697,6 +1720,7 @@ static bool begin_move_at(Word actor, enum Move move, unsigned count, unsigned b
     if (move == POWER_START) {
         power_guard_drain_actor = actor;
         power_guard_drain_cap = FIELD(float, actor, STAMINA);
+        power_guard_drain_bucket = (unsigned)(power_guard_drain_cap / 100.f);
         forge_log(1, "[rise-lance] power guard stamina drain start: stamina=%.1f",
             (double)power_guard_drain_cap);
     }
@@ -1731,7 +1755,16 @@ static bool begin_move_at(Word actor, enum Move move, unsigned count, unsigned b
     if (move == SHIELD_RUN) stamina(actor, -5.f);
     if (is_hop(move)) {
         call(0x2a6844, actor, 0, 0, 0);
-        stamina(actor, -12.5f);
+        float hop_stamina_before = FIELD(float, actor, STAMINA);
+        /* Native GU evasion costs 20 displayed stamina.  The observed 600
+         * stamina field is the 150-display maximum at 4 internal units per
+         * point, so 20 displayed = 80 internal.  Unlike the old per-second
+         * call this removes 80 from a full 600 (~7.5 hops), a meaningful
+         * dodge budget rather than effectively free stamina. */
+        stamina_instant(actor, -80.f);
+        forge_log(1, "[rise-lance] hop stamina cost: move=%u before=%.1f after=%.1f",
+            (unsigned)move, (double)hop_stamina_before,
+            (double)FIELD(float, actor, STAMINA));
     }
     if (dash || move == TACKLE) {
         guard_return_actor = actor;
@@ -3750,6 +3783,7 @@ static void update_ground(Word actor)
         if (power_guard_drain_actor != actor) {
             power_guard_drain_actor = actor;
             power_guard_drain_cap = FIELD(float, actor, STAMINA);
+            power_guard_drain_bucket = (unsigned)(power_guard_drain_cap / 100.f);
         }
         /* 2.0.200: the previous native SpendStamina call was being offset by
          * the guard loop's natural stamina recovery, so power guard showed no
@@ -3759,10 +3793,19 @@ static void update_ground(Word actor)
         float power_stamina = FIELD(float, actor, STAMINA);
         float power_cap = power_guard_drain_cap;
         if (power_stamina < power_cap) power_cap = power_stamina;
-        power_cap -= .35f * power_step;
+        /* 2.0.223: 0.35/frame (about 21/s, 28.6s from a full 600 field) was
+         * effectively free in real fights.  One internal point per 60Hz
+         * frame drains 60/s: the full 600 lasts about 10 seconds. */
+        power_cap -= 1.f * power_step;
         if (power_cap < 0.f) power_cap = 0.f;
         power_guard_drain_cap = power_cap;
         FIELD(float, actor, STAMINA) = power_cap;
+        unsigned power_bucket = (unsigned)(power_cap / 100.f);
+        if (power_bucket != power_guard_drain_bucket) {
+            power_guard_drain_bucket = power_bucket;
+            forge_log(1, "[rise-lance] power guard stamina drain: frame=%.1f stamina=%.1f",
+                frame, (double)power_cap);
+        }
         enum Input power_input = menu ? WAIT :
             read_input(held, pressed, guard, stick(actor));
         bool power_cart = power_input == INPUT_SHIELD_RUN || power_input == INPUT_DASH;
@@ -4229,6 +4272,55 @@ static bool guard_dash_active(Word actor)
  * landing into the mod's LAND_THRUST.  Steer the whole chain so the automatic
  * aerial attack follows the stick.  The older 16:0x56 airborne path stays as
  * a fallback. */
+static void charge_air_hit_close(Word actor)
+{
+    if (charge_air_hit_live && charge_air_hit_actor == actor) {
+        forge_log(1, "[rise-lance] charge jump aerial dash hit end: action=%u motion=0x%x frame=%.1f landed=%u",
+            (unsigned)FIELD(uint16_t, actor, ACTION_NO),
+            (unsigned)FIELD(uint16_t, actor, MOTION),
+            FIELD(float, actor, MOTION_FRAME), landed(actor) ? 1u : 0u);
+        if (FIELD(uint16_t, actor, HIT_ID) == charge_air_hit_id)
+            FIELD(uint8_t, actor, HIT_ENABLE) = 0;
+    }
+    charge_air_hit_live = false;
+    charge_air_hit_actor = 0;
+    charge_air_hit_id = 0;
+}
+
+static void charge_air_hit_begin(Word actor)
+{
+    /* Rise lance row 15 (Aerial Dash Attack): MV 11, hit-stop 4, the same
+     * cutting collision used by the running thrusts (GU HDP row 8).  Store
+     * the table value 11 and apply the mod's common ceil(MV * 4/5) once. */
+    call(0x2b7240, actor, 0, 8, 0);
+    unsigned power = (4 * AERIAL_DASH_POWER + 4) / 5;
+    if (!FIELD(uint16_t, actor, HIT_ART)) FIELD(uint16_t, actor, HIT_ART) = power;
+    FIELD(uint16_t, actor, HIT_MV) = power;
+    FIELD(uint8_t, actor, HIT_STOP) = AERIAL_DASH_HIT_STOP;
+    FIELD(float, actor, HIT_DELAY) = 0.f;
+    FIELD(float, actor, HIT_TIME) = 120.f;
+    FIELD(uint8_t, actor, HIT_ENABLE) = 1;
+    charge_air_hit_actor = actor;
+    charge_air_hit_id = FIELD(uint16_t, actor, HIT_ID);
+    charge_air_hit_live = true;
+    forge_log(1, "[rise-lance] charge jump aerial dash hit start: action=%u motion=0x%x frame=%.1f power=%u hit_id=%u",
+        (unsigned)FIELD(uint16_t, actor, ACTION_NO),
+        (unsigned)FIELD(uint16_t, actor, MOTION),
+        FIELD(float, actor, MOTION_FRAME), power, (unsigned)charge_air_hit_id);
+}
+
+static void charge_air_hit_refresh(Word actor)
+{
+    /* The native air action continues to advance its own attack work.  Keep
+     * the continuous rank-4 hit enabled for as long as 0x598 is airborne;
+     * 0x596 starts the stock aerial thrust and closes this hit first. */
+    FIELD(uint16_t, actor, HIT_MV) = (4 * AERIAL_DASH_POWER + 4) / 5;
+    FIELD(uint8_t, actor, HIT_STOP) = AERIAL_DASH_HIT_STOP;
+    FIELD(float, actor, HIT_DELAY) = 0.f;
+    FIELD(float, actor, HIT_TIME) = 120.f;
+    FIELD(uint8_t, actor, HIT_ENABLE) = 1;
+}
+
 static void steer_charge_jump(Word actor)
 {
     bool chain = preview_actor(actor) &&
@@ -4257,6 +4349,21 @@ static void steer_charge_jump(Word actor)
                 landed(actor) ? 1u : 0u,
                 (unsigned)FIELD(uint8_t, actor, PHYSICS_MODE),
                 (unsigned)FIELD(Word, actor, AIR_STATE));
+        }
+        bool air_dash = motion == 0x598 &&
+            FIELD(uint8_t, actor, PHYSICS_MODE) == 2 && !landed(actor) &&
+            charge_air_actor == actor && charge_air_ttl;
+        if (air_dash) {
+            if (!charge_air_hit_live || charge_air_hit_actor != actor)
+                charge_air_hit_begin(actor);
+            else
+                charge_air_hit_refresh(actor);
+        } else {
+            if (charge_air_hit_live) charge_air_hit_close(actor);
+            if (motion != 0x598 && charge_air_actor == actor) {
+                charge_air_actor = 0;
+                charge_air_ttl = 0;
+            }
         }
         unsigned held_buttons = FIELD(uint16_t, actor, BUTTONS_HELD);
         unsigned pressed_buttons = FIELD(uint16_t, actor, BUTTONS_PRESSED);
@@ -4358,6 +4465,11 @@ static void steer_charge_jump(Word actor)
             (unsigned)FIELD(uint8_t, actor, PHYSICS_MODE),
             (unsigned)FIELD(Word, actor, AIR_STATE));
         return;
+    }
+    if (charge_air_hit_live) charge_air_hit_close(actor);
+    if (charge_air_actor == actor && landed(actor)) {
+        charge_air_actor = 0;
+        charge_air_ttl = 0;
     }
     charge_jump_chain = false;
     charge_jump_attack_wait = 0;
@@ -5142,6 +5254,8 @@ static bool charge_step(Word actor)
                  * explicitly to allow another jump. */
                 forge_log(1, "[rise-lance] post-jump charge rejump: action=%u motion=0x%x",
                     action, (unsigned)FIELD(uint16_t, actor, MOTION));
+                charge_air_actor = actor;
+                charge_air_ttl = 180;
                 native_action(actor, 16, 42, 0);
                 return true;
             }
@@ -5227,6 +5341,7 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
 {
     if (charge_jump_ttl && --charge_jump_ttl == 0) charge_jump_actor = 0;
     if (charge_landing_ttl && --charge_landing_ttl == 0) charge_landing_buffer = 0;
+    if (charge_air_ttl && --charge_air_ttl == 0) charge_air_actor = 0;
     if (finisher_watch_ttl && --finisher_watch_ttl == 0) finisher_watch_actor = 0;
     if (charge_chord_ttl && --charge_chord_ttl == 0) charge_chord_actor = 0;
     if (terrain_drop_ttl && --terrain_drop_ttl == 0) terrain_drop_actor = 0;

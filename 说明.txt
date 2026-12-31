@@ -7,7 +7,45 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前候选版本为
-2.0.222（2.0.221 全部内容 + 前垫步高台阶判定跳过起步加速期，避免过早触发原版137）。
+2.0.223（2.0.222 全部内容 + 空中人车持续判定、垫步/力量防御耐力消耗修正）。
+
+本版为 2.0.223（空中人车持续攻击判定 + 垫步/力量防御耐力）：
+- 用户反馈：
+  「人车过程中，一直有攻击判定，这是对的，跳起来后没有了攻击判定，只能打空中刺击。
+  而崛起空中也像在地面一样一直冲一直有攻击判定的。垫步的耐力消耗小到等效于无限
+  耐力。参考原生垫步，翻滚的消耗。力量防御的耐力消耗也是等效于无限耐力，改改。」
+- ① 空中人车（Rise「空中突进」）：
+  * 原版突进 action3/motion0x566 的地面持续命中来自原生 HDP；B+前的空中突进是
+    action42/62→motion0x598，之前没有挂判定，只能按X变成0x596空中刺。
+  * 上游调研数据：Rise长枪 row15「空中突進」基础动作值11、HitStopType2/等级4、
+    命中特效5、判定开始0；与row10地面「突進」同参数。因此本版在0x598的
+    physics2/未落地阶段挂持续切割判定：GU HDP第8行、HIT_STOP=4、基础值存11，
+    按本mod统一公式 ceil(4*11/5)=9 写入 HIT_MV；HIT_TIME=120、HIT_ENABLE=1，
+    每帧保持开启。
+  * 仅在从原生突进 B+前起跳后启用（charge_step埋 charge_air_actor/TTL180），
+    不影响action38/86→0x597→0x596的下台阶/腾空刺链。
+  * 进入0x596（空中刺）、0x595、落地或动作被打断时关闭；按X/A仍正常转为
+    原版空中刺击（0x596），不把两者判定叠成双份。
+  * 新增日志：charge jump aerial dash hit start/end（含action/motion/frame/
+    power/hit_id）；可用来确认当次起跳的空中有持续判定。
+- ② 垫步耐力：
+  * 反汇编 main+0x2a3e50（SpendStamina）确认：第二参数为0时，第三参数会再乘
+    actor+0x1c（帧步长）；旧 stamina(actor,-12.5f)走r1=0，每次垫步实际只扣约
+    12.5*dt≈0.2，所以等效无限。
+  * 新增 stamina_instant()，用原生r1=1的即时扣耐入口（保留游戏自身耐力消耗
+    减免与0..上限钳制）；HOP_F/L/R/B/LONG每次扣80。以本机观测满值600计，
+    满耐力可垫约7.5次（原来近百次），对应原生150显示耐力下翻滚20点的预算。
+  * 日志 hop stamina cost: move=... before=... after=...。
+- ③ 力量防御耐力：
+  * 原2.0.200上限法每60Hz帧扣.35，即约21/秒，满600约28.6秒；实战短按后
+    耐力很快恢复，看起来仍像无限。
+  * 本版改为每60Hz帧扣1.0（约60/秒），满600约10秒见底；power_step为60Hz
+    归一化步长，帧率独立。仍保留递减cap、原生更低耐力则跟随、耐力耗尽进
+    POWER_END。日志 power guard stamina drain start / drain（每约100点）/ exhausted。
+  * 本次只改用户指出的垫步与力量防御，未顺带调整其它动作的耐力。
+- 测试/哈希：ABI(2,0,223)、启动 riseLance Unbound build 2.0.223 loaded；
+  build/test/reloc PASS；NRO 552,960字节，SHA-256
+  `96d72f5c2552cebafcc19c067c77d18e2a8fcfde8a42365427b52b62f369145a`；ARC未改。
 
 本版为 2.0.222（前垫步上不高台阶：阈值/起步减速判定修正）：
 - 用户反馈并附 `Downloadslog(145).txt`（474,152 字节，build 2.0.221）：
@@ -4463,6 +4501,25 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
       stick±45°/137/138选择。测试新增常量/旧条件不存在/新条件断言；ABI(2,0,222)、
       启动 riseLance Unbound build 2.0.222 loaded；build/test/reloc PASS；NRO 552,960
       / 17108a48c44269969e91eba4face638f1d8b634e65e88d2795bcd8a2bf48c2ec；ARC未改。
+   · 2.0.223 空中人车持续攻击判定 + 垫步/力量防御耐力：
+      用户反馈「人车过程中…跳起来后没有了攻击判定，只能打空中刺击…崛起空中也像
+      在地面一样一直冲一直有攻击判定。垫步的耐力消耗小到等效于无限耐力…力量防御
+      的耐力消耗也是等效于无限耐力」。①查Rise长枪数据row15「空中突進」MV11、
+      hit-stop4、判定开始0，与地面突进row10同参数；原版突进地面命中来自
+      action3/0x566的原生HDP，B+前起跳进入action42/62→0x598时没有持续判定，
+      按X才是0x596空中刺。新增charge_air_hit_begin/refresh/close，在0x598且
+      physics2/未落地且marker(charge_air_actor/TTL180)有效时：call 0x2b7240
+      row8，基础值11→MV9（统一ceil(4*11/5)），HIT_STOP=4，HIT_TIME=120，
+      HIT_ENABLE=1并每帧刷新；进入0x596/0x595/落地/打断则关闭，不叠加两份判定。
+      ②反汇编main+0x2a3e50确认r1==0时amount*=actor+0x1c；旧stamina(actor,-12.5)
+      实际每次仅≈-0.2，垫步近乎免费。新增stamina_instant用原生r1=1即时入口，
+      hop每次-80（满600约7.5次，对应原生150显示耐力、翻滚20点预算）。
+      ③力量防御上限法每帧.35（≈21/秒、600约28.6秒）改1.0（≈60/秒、600约10秒），
+      保留递减cap/原生更低跟随/耗尽POWER_END；新增每100点drain日志。
+      本次未顺带动其它动作耐力。测试新增ROW8命中/空中开关/即时耐力/力量防御
+      速率及旧值不存在断言；ABI(2,0,223)、启动2.0.223；build/test/reloc PASS；
+      NRO 552,960 / 96d72f5c2552cebafcc19c067c77d18e2a8fcfde8a42365427b52b62f369145a；
+      ARC未改。
    · 2.0.221 空中刺按 ZR+X/A 不再触发 air aim 改向：
       用户附log144(build 2.0.220)「在空中刺按zr x居然能改变方向」，又说可能看错。
       log证实：L1505 guard ZR+X->guard dash、L1506 follow queued input=4(STEP)
@@ -8898,9 +8955,9 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
 
 NRO：
   大小 552960 字节
-  module id: MHGU.Lance.P13.zrguard222
-  onLoad: Forge 2.0.222，插件名「riseLance: Unbound Edition」
-  SHA-256: 17108a48c44269969e91eba4face638f1d8b634e65e88d2795bcd8a2bf48c2ec
+  module id: MHGU.Lance.P13.zrguard223
+  onLoad: Forge 2.0.223，插件名「riseLance: Unbound Edition」
+  SHA-256: 96d72f5c2552cebafcc19c067c77d18e2a8fcfde8a42365427b52b62f369145a
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节

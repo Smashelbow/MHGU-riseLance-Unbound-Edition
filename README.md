@@ -8,7 +8,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 - 游戏：MHGU / XX 1.4.0
 - 环境：MHGU Recomp（Forge 2.0.0 ABI）；主要在 Android Recomp 实机验证，PC Recomp 未实测
 - 插件显示名 / 安装目录：`riseLance: Unbound Edition` / `riseLance_unbound_edition`（NRO：`rise_lance_preview.nro`）
-- 当前版本：**2.0.222**（2.0.221 全部内容 + 前垫步上台阶跳过起步加速误判）
+- 当前版本：**2.0.223**（2.0.222 全部内容 + 空中人车持续攻击判定、垫步/力量防御耐力修正）
 - 仓库：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition>
 - 最新 Release：<https://github.com/Smashelbow/MHGU-riseLance-Unbound-Edition/releases/latest>
 - 完整改动记录：[说明.txt](说明.txt)
@@ -51,6 +51,8 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
   - F14 起完整 ZR+X+A 与普通 X/A 使用同一预输入，缓存到 F35/F36 释放；
   - 已误出盾击/飞身跃入后，完整人车和弦仍可在其预输入前当帧转人车。
 - **腾空刺落地后续**：落地后可接任意 follow 动作（普攻、垫步、防御、盾撞、冲刺步、人车、横扫、防御刺、反击、收刀等）；所有动作从 0x596 空中突刺 F14 / 0x595 落地全段接收预输入，统一在 F32 执行，落地 F12 不再清掉队列。仍不自动补第二段 `LAND_THRUST`。
+- **空中人车持续攻击判定**：原版突进中 B+前起跳后，0x598 的空中人车段持续启用 Rise「空中突进」的切割判定（GU HDP 第 8 行，基础 MV 11 → 本 mod 的统一 9，hit-stop 4）；按 X/A 仍正常接原版 0x596 空中刺，不叠加两份命中。下台阶/腾空触发的 0x597→0x596 链不受影响。
+- **垫步耐力**：垫步改用原生即时扣耐入口，不再被帧步长二次缩小；每次垫步消耗 80（满 600 约可垫 7.5 次）。本次未改其它动作的耐力。
 - **前垫步上不高台阶**：高台阶减速判定跳过起步加速期（F10 前不把垫步初始低速累计为撞台阶），避免还没到台阶就在 F2~F8 过早触发原版 137 后掉落；真正顶住台阶时 F10 后仍会触发攀爬。`DASH_F / TACKLE` 等非垫步判定不变。
 - **垫步接防御冲刺**：早段保持连携态相对方向；只有垫步动画视觉收尾段才改为自由态，按左摇杆方向走 DASH_F。先 ZR 进入精防、再按 X 的情况也使用同一个视觉尾段分界；早段不会误变自由。
 - **任意动作接精防**：通过统一的 guard 入口进入精准防御，左摇杆可选择精防朝向；区分空精防与成功精防的重按窗口，不破坏原来的连携朝向。
@@ -65,7 +67,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 ### 2. 对齐《崛起：曙光》的机制
 
 - 红蓝书各有独立设置：精准防御/普通防御、盾撞/防御冲刺、盾牌冲锋/突进、两槽狩技；通过 `ZL+X+A` 切书，设置与狩技各自保存在 `savedata:/`。
-- 力量防御会持续消耗耐力，耗尽后退出；防御蓄力特效只播放一次，不再循环。
+- 力量防御每 60Hz 帧扣 1.0 耐力（约 60/秒，满 600 约 10 秒见底），耗尽后退出；防御蓄力特效只播放一次，不再循环。
 - 狩技自动充能：锚泊蓄能 20 秒、流转/冲天 15 秒、绝对回避 10 秒、绝对准备 15 秒。
 - 修复高充能时命中反复触发“满槽音效”的问题：超出当前狩技需求的充能保存在隐藏槽，可见 `ART_POINTS` 不超过 `ART_REQUIRED`，切书/使用后正确同步/清空。
 - 修复未拔刀时防御起手、拔刀防御转精防、防御取消、收盾、盾撞/防御冲刺选择等路径中的原生状态机覆盖问题。
@@ -115,7 +117,7 @@ MHGU（Monster Hunter Generations Ultimate / XX）Recomp 的长枪大修。
 启动日志应看到：
 
 ```text
-[rise-lance] riseLance Unbound build 2.0.222 loaded: base=0x00200000
+[rise-lance] riseLance Unbound build 2.0.223 loaded: base=0x00200000
 ```
 
 常用功能日志：
