@@ -6,8 +6,1133 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 2.0.75 旧快照（原称里程碑，用户 2026-12-31 已说明它不再算值得记住的里程碑，仅作
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
-用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前发布版本为
-2.0.234（2.0.233 全部内容 + 始终按当前书同步原版狩技槽，修复猫车后旧槽滑出绝对回避/错误狩技；正式版关闭打印日志）。
+用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前公开版本为
+2.0.265（包含 2.0.235～2.0.265 全部修复；正式版关闭打印日志）。
+当前本地/平板/公开发布版本为 2.0.265（正式版，已关闭打印日志）：
+
+本版为 2.0.265（流转第二段只播放真实突刺，去掉无命中的重复前冲；正式版，关闭打印日志）：
+- 用户反馈 2.0.264：「没打伤害，打空了。第一段结束后，看起来像打出第二段瞬间
+  再次打出第二段」。
+- 原因已确认：`SPIRAL_SECOND` 的原始动作 `0x5d1` 完整有 171 帧，根轨迹里有两段
+  前冲速度峰：
+  * 原始第 0～10 帧：一次前冲，但这一段**没有命中窗口**，是动作引子；
+  * 原始第 36～56 帧：真正的第二段突刺，命中窗口就是第 36～62 帧。
+  2.0.264 从第 0 帧完整播放，等于先做一个没有判定的第二段前冲（必然“打空”），
+  紧接着再做真正带判定的第二段突刺，所以画面像第二段连续放了两次。
+  2.0.264 实机日志也确认：早推前方向路线和拉拽路线都会进入
+  `motion=0x5d1 frame=0.0`，并一路播到 170 帧；期间没有 `SPIRAL_FINISH`
+  /终结刺，最多只有第一段和第二段的命中窗。
+- 2.0.265 修改：
+  * 早推前方向直接接第二段、早/晚方向拉拽结束接第二段，统一改为从原始
+    **第 28 帧**起播 `SPIRAL_SECOND`，跳过第 0～26 帧无命中的引子前冲，只保留
+    第 36～62 帧命中窗对应的那一次真实第二段突刺。
+  * `[SPIRAL_SECOND]` 的 `guard_end` 改为 58：对应实际起播后的前 30 帧
+    （原始第 28～57 帧）保留起手格挡/精防窗口，仍按原版防御角度、耐力、
+    不可防御和 Guard Up 规则结算；没有添加任何咆哮免疫。
+  * 命中窗口、威力、动作槽、ARC 以及其他流转派生均未改；保留 2.0.264/2.0.263
+    及更早全部内容。
+- 测试/发布：ABI(2,0,265)、module id `MHGU.Lance.P13.zrguard265`；按发布规则
+  用关闭打印日志的正式构建重新编译，NRO 内不含 `[rise-lance]` 调试日志字符串；
+  build/test/reloc PASS（jump=14，87写入）；NRO 536,576字节，SHA-256
+  `1723da0fcd9815f3bf33cfad02b1ced89b72c3265a7e4a7bee203ab61ab53b28`；
+  ARC未改。**已发布 GitHub / Release v2.0.265**，当前公开 Release 为 v2.0.265。
+- 使用验证（正式版不打印调试日志，直接看画面）：
+  1. 第一段后直接推前方向，或向左右/后拉拽后再接第二段：画面应只出现**一次**
+     第二段突刺，不再有前面那次无判定的重复前冲。
+  2. 第二段真实命中窗仍是原始第 36～62 帧；若目标已经离开范围，仍会正常打空。
+  3. 第二段起手仍应能格挡咆哮/攻击；没有添加咆哮免疫，起手格挡窗口结束后照常
+     会被打断。
+
+2.0.264（已被 2.0.265 修正，以下保留历史记录；从第 0 帧完整播放第二段会导致
+无命中的引子前冲被当作一次多余的“第二段”）：
+- 用户反馈一：流转第一段结束后按住方向，**完全没看到第二段突刺动作**，角色原地。
+  * 2.0.263 日志确认第一段在 F82 推方向后进入 `PULL_RIGHT`（motion0x5a8），
+    之后确实切到 `SPIRAL_SECOND`（motion0x5d1），但原实现是从第 27/28 帧跳入，
+    随后帧数直接走到 121 回到自由态；期间没有任何受击记录，所以不是火龙踏步
+    打出的后仰。问题是拉拽后第二段的可见突刺动作被跳帧跳掉了。
+  * 本版改为拉拽结束后**从第 0 帧完整播放 `SPIRAL_SECOND`**（直接推前方向原本也是
+    从第 0 帧开始）。不再使用早/晚拉拽对应的 27/28 帧跳入。
+- 用户反馈二：流转起手有精防设计，但咆哮会把起手打断。
+  * 2.0.263 日志里的咆哮发生在 `SPIRAL_SECOND` 起手第 27 帧；当时该段
+    `guard_end=0`，没有 `GUARD_FLAG`，所以咆哮直接进入 `0x40:0x00` 受控。
+    这不是要对咆哮加“全程免疫”，而是第二段起手应和第一段一样拥有格挡/精防窗口。
+  * 本版给 `SPIRAL_SECOND` 增加起手 30 帧格挡窗口（`guard_end=30`）；起手前 30 帧内
+    被咆哮或普通攻击命中时，按原版格挡角度/耐力/不可防御/Guard Up 规则结算。
+    格挡成功时保持流转并给流转攻击增益（与第一段同一条 `lance_contact` 路径）；
+    被从背后打、30 帧窗口结束、或本来不可防御时，仍会正常被打断。
+  * 因此咆哮没有新增免疫表；只是发生在起手格挡窗口内的咆哮会被精防/格挡挡下。
+- 实现（ground.inc）：
+  * `[SPIRAL_SECOND]` 的 POSE 由 `(86,30,0)` 改为 `(86,30,30)`。
+  * 拉拽末尾改为 `begin_move_at(actor, SPIRAL_SECOND, 1, 12, 0.f)`。
+  * `lance_contact` 的 SPIRAL 起手格挡特判扩为
+    `(move == SPIRAL || move == SPIRAL_SECOND) && frame < ground_motions[move].guard_end`。
+- 保留 2.0.263 的全部内容（只拦地面后仰/坐地 0x15/0x16，地面与空中击飞全放行）、
+  2.0.262/2.0.261/2.0.260 及更早全部内容。
+- 测试/哈希：ABI(2,0,264)、module id `MHGU.Lance.P13.zrguard264`、启动2.0.264；
+  build/test/reloc PASS（jump=15，88写入）；新增/更新第二段 guard_end=30、
+  第二段从0帧启动、拉拽→第二段起手格挡等断言。NRO 585,728字节，SHA-256
+  `e76738a35b96e495d230a950f862c43de01ef15081a4327c317aca997b5b80a3`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.264 后）：
+  1. 流转第一段结束后推左/右/后方向：应依次出现 `PULL_*`，随后
+     `motion=0x5d1 frame=0.0`（不是 27/28），并能看到第二段突刺动作。
+  2. 在流转第一段或第二段**起手前 30 帧内**被咆哮命中：只要方向在防御角内，
+     应被格挡而不是进入 `art other group0x40 reaction allowed` 的 `action=0x0`；
+     会出现 `guard angle probe` / 格挡相关日志，角色不进入受控。
+  3. 起手 30 帧之后被咆哮命中：仍应正常吼停（不加咆哮免疫）。
+  4. 如果起手 30 帧内仍被咆哮打断，请把当次 `guard angle probe`、`guard reaction
+     probe`、`art other group0x40 reaction allowed` 三行发我；届时需要把 0x40
+     咆哮反应显式接到格挡结算，而不是扩大成免疫。
+
+本版为 2.0.263（冲天/流转：只防地面后仰/坐地，地面与空中击飞都放行；带日志测试版）：
+- 用户指出 2.0.262「没说地面击飞」。复核后确认 2.0.262 按请求时 `physics=2`
+  放行击飞仍有漏洞：
+  * `0x40:0x04/0x05/0x08/0x19/0x24` 属于 handler0x4ba82c。该 handler 在执行开始
+    时才调用 `0x282fd8(actor,2,0,1)`，由 vtable+0x300 把 `PHYSICS_MODE` 设为 2。
+    因此**地面重击请求这些动作时，进入 `lance_action` 的瞬间 physics 仍可能是 0**，
+    2.0.262 会误把这记地面击飞拦掉。
+  * 真正不击飞、原地受控的是 `0x40:0x15/0x16`（handler0x4bcbac）：
+    - 不设置任何击退/竖直速度，直接把 `PHYSICS_MODE` 设为 0；
+    - 停住移动并播放通用动作0x1a；
+    - 0x15 原地持续 80 帧，0x16 原地持续 160 帧——正好对应较轻的后仰和
+      严重一级的坐地/长硬直。
+- 本版行为：
+  * 风压/震：`0x40:0x02/0x03、0x10/0x11/0x12、0x13/0x14` 在冲天/流转期间
+    仍始终拦截。
+  * 防地面后仰/坐地：只拦截 `0x40:0x15/0x16`，不再按请求时 physics 判断。
+  * 不防击飞（**地面和空中都放行**）：`0x40:0x04/0x05/0x06/0x07/0x08/0x19/
+    0x24/0x51/0x8b` 全部放行，原版 handler 自己决定击飞物理与轨迹；
+    `0x21/0x22` 坠落/击落继续放行。
+  * 其它 group0x40（咆哮、眩晕、拘束等）不在拦截表内，行为不变。
+- 实现（ground.inc）：
+  * `is_grounded_flinch_or_sitdown_reaction` 仅匹配 `group=0x40` 的
+    `action=0x15/0x16`，命中即记录
+    `art flinch/down immunity: move=... blocked group=... action=... physics=%u`
+    并 `return 0`。
+  * 新增 `is_launch_reaction` 仅用于日志区分；`0x04/0x05/0x06/0x07/0x08/0x8b/
+    0x19/0x24/0x51` 放行时记录
+    `art launch reaction allowed: move=... action=... physics=%u`。
+  * 其它 group0x40 放行仍记录 `art other group0x40 reaction allowed`。
+- 保留 2.0.262 的全部内容（其 2.0.262 的 physics=2 判断已被本版取代）、
+  2.0.261 的普通防御格挡耐力 1/3、2.0.260 的原版人车仅移速1.2×及更早全部内容。
+- 测试/哈希：ABI(2,0,263)、module id `MHGU.Lance.P13.zrguard263`、启动2.0.263；
+  build/test/reloc PASS（jump=15，88写入）；新增/更新只拦0x15/0x16、所有击飞动作
+  放行、日志区分等断言。NRO 585,728字节，SHA-256
+  `a483cab432f47106c502b282a7e06d05809eec67166475077dff6ecec6340012`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.263 后）：
+  1. **地面**站着被龙车等重击命中：应出现
+     `art launch reaction allowed: ... action=0x4/0x19/0x24 ... physics=0`
+     （或原版当时 physics），角色正常被击飞。
+  2. 冲天/流转**空中**被同样重击命中：也应出现
+     `art launch reaction allowed ... physics=2`，正常被击飞。
+  3. 地面被轻击后仰，或地面被砸坐倒：应出现
+     `art flinch/down immunity: ... action=0x15` 或 `action=0x16 physics=0`，
+     狩技不被中断。
+  4. 若实际后仰/坐地仍出现别的 action，日志会直接列出该 action 与 physics；
+     若发现地面重击被误拦，也请以 `art flinch/down immunity` 那行为准继续修正。
+
+本版为 2.0.262（冲天/流转：防地面后仰与坐地，放行空中击飞；带日志测试版）：
+- 用户反馈：「冲天和流转检查一下是不是免疫了击飞。我被火龙龙车撞了都没飞」，
+  随后明确「需要防风防震，防后仰，不防击飞」，并补充「包括防坐地上，也就是
+  后仰的严重一级的版本。崛起里有。gu不知道」。
+- 2.0.261 实时日志确认：
+  * 冲天下降段（move=44）被火龙龙车命中前，角色处于空中 `physics=2`；
+  * 原版随后请求受击动作 `group=0x40 action=0x04`，被 2.0.231 的
+    `art flinch/down immunity` 规则整条拦掉，所以伤害照常结算，但受击动作与
+    击退速度没有执行，看起来就是“没飞”。
+  * 因此 2.0.231 把可用于击飞的动作号也一起当成后仰/坐地拦掉，分类过宽。
+- 本版行为：
+  * **防风压/防震不变**：`0x40:0x02/0x03、0x10/0x11/0x12、0x13/0x14`
+    在冲天/流转期间仍始终拦截。
+  * **防地面后仰/防坐地**：`0x40:0x04/0x05/0x19/0x24` 在非空中阶段
+    （`physics` 不是 2，例如地面 `0` 或倒地/起身 `4`）仍拦截。
+  * **不防击飞**：同样这四个动作号如果请求时已经是空中击飞阶段
+    （`physics=2`），则正常放行，让角色被击飞。
+  * `0x40:0x08/0x8b` 移出拦截：静态核对它们的 handler 变体 4/7 设置水平速度
+    -20，并通过全局常量给竖直速度 **+70**，是明确的强力击飞，不是后仰/坐地。
+  * `0x40:0x06/0x07`、`0x51`（大吹飞）、`0x21/0x22`（坠落/击落）继续放行；
+    咆哮、眩晕、拘束等其它 group 0x40 反应本来就不在拦截表内，也未改。
+- 实现（ground.inc）：
+  * `is_flinch_or_grounded_knockdown_reaction` 的拦截候选由
+    `0x04/0x05/0x08/0x19/0x24/0x8b` 缩为 `0x04/0x05/0x19/0x24`。
+  * `lance_action` 命中候选后读取 `PHYSICS_MODE`：
+    - `physics == 2`：记录 `art launch reaction allowed: move=... action=... physics=2`
+      并放行；
+    - 其它：记录 `art flinch/down immunity: ... physics=%u` 后 `return 0`。
+  * 其它 group 0x40 放行日志补上 `physics=%u`，便于核对。
+- 保留 2.0.261 的普通防御格挡耐力 1/3（精防/冲刺步无消耗）、2.0.260 的原版
+  人车仅移速1.2×、2.0.259 的左垫步修复及更早全部内容。
+- 测试/哈希：ABI(2,0,262)、module id `MHGU.Lance.P13.zrguard262`、启动2.0.262；
+  build/test/reloc PASS（jump=15，88写入）；新增/更新空中放行、地面拦截、
+  0x08/0x8b 不再拦截及新日志断言。NRO 585,728字节，SHA-256
+  `929e4e82166b2343e83669b836bf00fd2dcc45b40b9b8fa4333b3924e0504a8c`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.262 后）：
+  1. 冲天/流转在空中被火龙龙车等重击命中：应出现
+     `art launch reaction allowed: ... action=0x4 physics=2`，角色正常被击飞，
+     不再出现该次 `art flinch/down immunity`。
+  2. 地面被轻攻击打到后仰，或地面被砸坐倒：应仍出现
+     `art flinch/down immunity: ... physics=0`（或 `physics=4`），狩技不被中断。
+  3. 风压/震仍只出现 `art wind/tremor immunity`；咆哮/眩晕/拘束等不因本版新增拦截。
+  4. 若某个“应该被击飞”的地面攻击仍被拦截，日志会给出该次 action 与 physics；
+     可据此把该动作号进一步从拦截表移除或调整物理阶段判断。
+
+本版为 2.0.261（普通防御格挡耐力消耗改为原来的 1/3；带日志测试版）：
+- 用户要求：「把防御消耗的耐力改成三分之一。崛起就是差不多这样的，具体多少不确定」，
+  并补充「just hit保持无消耗别改」。
+- 行为：
+  * 普通举盾/防御格挡、盾系防御动作等每次成功格挡的原版耐力消耗，改为原来的 1/3
+    （如原版一次扣150，现在只扣50）。
+  * **成功精防（JUST_HIT）仍然完全无消耗，不改**；冲刺步 DASH_F..B 格挡也保持
+    2.0.235 的完全无消耗，不改。
+  * 力量防御/盾撞/盾车/反击等走普通格挡结算的动作，其“每次格挡扣耐”也按1/3。
+    各动作自有的起手、冲刺步起手160、垫步160、盾车持续耗耐、力量防御持续耗耐等
+    独立耗耐逻辑未主动改；普通格挡的延后窗口只在接触回调未扣耐时等待之后第一次
+    下降，按1/3保留这一次扣除。
+  * 格挡扣斩味、伤害、击退、角度±140°、Guard Up、不可防御规则、格挡硬直等都没改。
+- 2.0.261 实现（ground.inc、style.c）：
+  * 原版普通格挡耐力在 `main+0x2a609c → main+0x2a5ebc → SpendStamina` 路径扣除，
+    可能发生在接触回调内，也可能发生在之后的防御动作更新。
+  * `lance_guard_contact` 现在先记录格挡前耐力，调用原版接触后：
+    - 若回调内已经扣耐，立即把实际扣除量缩成 1/3（例如150→50）；
+    - 若回调内没扣，则开 `guard_cost_ttl = 24` 的待处理窗口，之后第一次耐力下降
+      按同样比例保留 1/3。
+    - 日志：`guard stamina cost 1/3: before=... native=... now=...`（即时），
+      或 `guard stamina cost 1/3: spent=... now=...`（延后）。
+  * 普通防御不是自定义地面动作（原生 state32），原来在 `lance_contact` 顶部直接
+    `native_contact` 返回；现在若 `GUARD_FLAG` 存在，会走上述 1/3 格挡处理。
+  * `lance_guard_contact_without_stamina` 仍用于成功精防 JUST_HIT 和冲刺步格挡；
+    它保留 2.0.235 的完全回补与 `successful guard keeps stamina` 日志，并且会清掉
+    普通格挡的待处理窗口，避免与无消耗窗口叠加。
+- 保留 2.0.260 的原版人车仅移速 1.2×（动画原速）、2.0.259 的挥盾后左垫步修复
+  及更早全部内容。
+- 测试/哈希：ABI(2,0,261)、module id `MHGU.Lance.P13.zrguard261`、启动2.0.261；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；新增普通防御
+  1/3 即时/延后处理、普通防御 GUARD_FLAG 路径、零消耗路径保持与清除待处理窗口断言。
+  NRO 585,728字节，SHA-256 `557c134722794ecfb1617a547a5d6a83b19fd5c79aab3a1d1bd3d5b600f5106f`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.261 后）：
+  1. 普通举盾格挡一次攻击：耐力应只下降原来的约 1/3，并出现
+     `guard stamina cost 1/3: ...`；连续普通格挡每次都应如此。
+  2. 成功精防：仍应出现 `successful guard keeps stamina ... precise=1`，耐力不因
+     这次格挡下降（`JUST_HIT` 无消耗保持不变）。
+  3. 冲刺步格挡：仍应出现 `successful guard keeps stamina ... precise=0`，耐力不因
+     格挡下降；冲刺步起手160不变。
+  4. 力量防御/其他动作的独立耐力消耗（例如持续耗耐、垫步/冲刺步起手）不按格挡1/3
+     改动；若感觉某个持续耗耐也被意外降低，请告知具体动作和日志时间段。
+
+本版为 2.0.260（原版人车改为仅移动速度 1.2×，动画速度保持原速；带日志测试版）：
+- 用户要求：「人车冲刺速度1.5太快了，改1.2」，随后明确「另外别动动画速度，只改移速」。
+- 适用范围仍是原版突进/人车（`state=16 action=3/47`、`motion=0x566`）的直行段；
+  不改盾车 `SHIELD_RUN`、起手 `0x565`、转向片段和终结刺。
+- 2.0.258/旧 2.0.260 曾直接改 `PLAYER_MOTION_RATE (+0x14b0)` /
+  `MOTION_RATE (+0x50c)`，会同时改变动画播放速度。现在 2.0.260 改为：
+  * 完全不写这两个播放速率字段；
+  * 在 `main+0x954A68` 原版动作位移更新之后，记录该帧前后的 X/Z 位置，
+    只把水平位移增量乘 `HUMAN_CART_SPEED_MULTIPLIER = 1.2f`，再写回 X/Z；
+  * Y 位移交给游戏自身逻辑，不缩放；动画每帧播放速度保持原版。
+- 日志：进入人车时 `human cart speed boost: x1.20 ... animation=unchanged`；
+  离开时 `human cart move speed restore: ... animation=unchanged`。
+- 新增初始化日志 `human cart move-only speed hook ready`（若钩子安装失败会有 error 日志）。
+- 保留 2.0.259 的挥盾后左垫步修复及此前所有内容。
+- 测试/哈希：ABI(2,0,260)、module id `MHGU.Lance.P13.zrguard260`、启动2.0.260；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）。
+  NRO 581,632字节，SHA-256 `c0d49c83028304a351cb25760badd39f4d3c4acc60ea67384eb5c24d4925ee1c`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.260 后）：
+  1. 启动日志应出现 `human cart move-only speed hook ready`；原版人车直行 0x566
+     时出现 `human cart speed boost: x1.20 ... animation=unchanged`。
+  2. 移动速度比原版快约 1.2 倍，但人车动画帧率/动作节奏应与原版一致（不再随倍率加快）。
+  3. 离开人车出现 `human cart move speed restore ... animation=unchanged`；
+     盾车、起手、转向和终结刺仍不加速。
+
+本版为 2.0.259（修复原版挥盾攻击后的左垫步变成自由态；带日志测试版）：
+- 用户反馈：「人车下台阶腾空落地再按攻击，估计是原版连招，打出了挥盾攻击，然后只有
+  左垫步会莫名自由态」。
+- 从平板 2.0.257 实时日志确认的实际链路：
+  * 盾车下台阶触发 `cliff jump guard armed` / `action38`（0x5f5→0x597→0x575），
+    落地后按攻击进入原版连招 `state=16 action=23`，`motion 0x575 → 0x576`
+    （即用户看到的挥盾攻击；与 `cliff jump landed without aerial attack` 同段）。
+  * 此时按 B+方向，引擎请求 `req=1/14`（原版回避/垫步），但当前 `ground.move` 为空。
+    旧代码落到自由态分支，记录 `free hop ... move=30`（HOP_F），改成面向摇杆的自由前垫步，
+    所以左垫步看起来回了自由态，且不再保持挥盾连招的相对方向。
+- 2.0.259 ground.inc：
+  * 在 `lance_action` 的原版回避请求转换中新增 `native_bash_recovery`：
+    当前为 `preview_actor`、已落地、`group=16 action=23`、`motion=0x575` 或 `0x576`。
+  * 该状态按 B 时走与落地刺恢复/攀爬恢复相同的相对方向规则：
+    `hop_direction(actor, directed, target, true)`，保持挥盾朝向，左→HOP_L(move31)、
+    右→HOP_R(32)、前→HOP_F(30，面向摇杆)、后→HOP_B/HOP_LONG(34/33)。
+  * 不再落入自由态 `free hop`。仅在形成前垫步时 face 到摇杆方向；左右后保持原朝向。
+  * 新增日志 `native bash recovery hop: stick=%u heading=%u move=%u`，验证时可看
+    该行以及 `hop stamina cost: move=31`（左垫步）/ `trace ... motion=0x5fa`。
+  * 保留 2.0.258 的原版人车 1.5×、2.0.257 的上台阶全后续及更早所有修复。
+- 测试/哈希：ABI(2,0,259)、module id `MHGU.Lance.P13.zrguard259`、启动2.0.259；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；新增 `native_bash_recovery`
+  状态、相对方向 hop、日志与分支断言。
+  NRO 581,632字节，SHA-256 `72fc57cd04bed3f44b8dba7f230344aa668f072ca10c1a9c6c7ba418b8de038a`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.259 后）：
+  1. 盾车下台阶腾空落地，再按攻击打出原版挥盾（日志 `action=23 motion=0x576`）。
+  2. 随后按 B+左：应出现 `native bash recovery hop: ... move=31`，并看到
+     `hop stamina cost: move=31` 与 `state=16 action=25 motion=0x5fa`；不应再出现紧接
+     `req=1/14 current=16/23` 的 `free hop ... move=30`。
+  3. B+右/前/后同理：move=32/30/34；前垫步会按摇杆方向，左右后保持挥盾朝向。
+  4. 若仍需在挥盾后无限接垫步/其他招，请说明期望；当前只修复“左垫步错误进入自由态”。
+
+本版为 2.0.258（原版人车冲刺速度 x1.5；带日志测试版）：
+- 用户要求：「把人车的冲刺速度变成 1.5 倍」。
+- 适用范围：**原版突进/人车**（`state=16 action=3/47`、`motion=0x566`）。
+  不改 Jump 起手 `0x565`、转向片段、终结刺，也不改另一个“人车”选项——
+  Rise 盾牌冲锋（自定义 `SHIELD_RUN`，通常称盾车）。如也要盾车加速请另行说明。
+- 2.0.258 ground.inc：
+  * 新增 `HUMAN_CART_SPEED_MULTIPLIER 1.5f` 与人车速率管理：
+    - 识别人车：`preview_actor`、`state 16`、`action == 3 || action == 47`、
+      `motion == 0x566`（仅直行循环段）。
+    - 人车期间每帧把 `PLAYER_MOTION_RATE (+0x14b0)` 与槽位速率
+      `MOTION_RATE (+0x50c)` 设为基础值 × 1.5。`charge_step()` 在
+      `native_weapon()` 之前调用本函数，`forge_onUpdate()` 也调用一次用于覆盖
+      离开 `group16` 时的恢复。
+    - 记录基础值并在离开人车状态时恢复；若原版人车自身改变基础/槽位速率（如首圈
+      后的原版加速），把新值作为新基准再 ×1.5，避免每帧重复乘算变 2.25/3.375…。
+  * 日志：进入时 `human cart speed boost: x1.50 action=%u motion=0x%x base=%.3f slot=%.3f -> base=%.3f slot=%.3f`；
+    原版基准变化时 `human cart speed baseline update: ...`；离开时
+    `human cart speed restore: base=%.3f slot=%.3f now=%.3f/%.3f`。
+  * 保留 2.0.257 的上台阶全后续（盾冲/盾撞）和此前所有修复。
+- 测试/哈希：ABI(2,0,258)、module id `MHGU.Lance.P13.zrguard258`、启动2.0.258；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；新增人车状态、
+  1.5 倍基准/恢复、基准更新与 onUpdate/charge_step 入口断言。
+  NRO 581,632字节，SHA-256 `ca7d36a6567603e4297f60a2aa5d8cb87af51c34730fe1142cbb34ecbcc82809`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.258 后）：
+  1. 用原版突进（原版人车）进入直行 0x566 后，日志应有
+     `human cart speed boost: x1.50 action=3（或47） motion=0x566 ...`；
+     离开人车时应有 `human cart speed restore`。
+  2. 与之前相比，人车直线冲刺位移/到达相同距离所需时间应约为原来的 2/3（速度 1.5×）。
+  3. `SHIELD_RUN` 盾车、Jump 起手、转向、终结刺不变；若你实际想要的是盾车也
+     1.5×，或想连起手一起加速，再说明范围即可调整。
+
+本版为 2.0.257（上台阶后的盾冲/盾撞可接平地全部后续动作，对称设计；带日志测试版）：
+- 用户反馈：「现在需要可以接所有招，就跟之前平地的盾冲一样」，并补充「盾撞也是哦。
+  对称的设计」。即上台阶后不应只支持 X/A 两种后续，而要像平地 DASH_F/TACKLE 一样
+  接受全部后续输入。
+- 2.0.256 的问题：只采集单个物理 X/A，并用支持列表手工映射；B、防御(ZR)、新的
+  ZR+X 盾冲/盾撞、ZR+A 反击、X+A / ZR+X+A 人车、收刀(Y) 等后续都没有进入缓冲，
+  且动作表与平地 `follow_move` 分离，不能保证完全一致。
+- 2.0.257 ground.inc：
+  * 采集改为在整条 guard advance 链中直接使用物理输入调用平地同一张输入表：
+    `read_input(raw_input_held, raw_input_pressed, guard_button(), stick(actor))`；
+    任何非 WAIT 输入都会写入 follow 缓冲（DASH_F 与 TACKLE 共用）。仍使用物理 raw
+    边，因此引擎回放的合成 pressed 不会被当成新输入。
+  * 在 `16:39 0x575` 或链结束时，清除 follow 状态，先按平地规则把 TACKLE 的
+    `INPUT_TACKLE` 转成 `INPUT_MID`，然后设置临时 ground 上下文
+    `move=kind, count=0, direction/directed=输入时的朝向, actor=0`，直接调用平地
+    的 `follow_move(actor, input)`；不再为 X/A 单独写一套分支。
+  * 因此两种书都按平地规则接全部后续（由 `read_input`/`follow_move` 原表决定）：
+    - X/A：盾冲书 X→挥盾 BASH、A→飞身跃入 LEAP；盾撞书 X/ZR+X→普通 MID、
+      A→普通 HIGH（不再重复盾撞，ZR+A→guard counter）。
+    - B → 方向后跳/垫步（EVADE）；Y → 收刀；ZR → 防御；ZR+X → 按当前书规则：
+      盾冲书为新盾冲/防御突刺（有台阶时原版 guard advance），盾撞书按平地规则转普通
+      MID（不是再次盾撞）；
+      ZR+A → 反击；X+A / ZR+X+A → 按当前书的 `CHARGE` 人车、`SHIELD_RUN` 盾车或
+      `INPUT_DASH` 原版冲刺；其余 `follow_move` 支持的招也一并按平地原表执行。
+    - 新盾冲/盾撞后续输入会在 `16:39 0x575`/链结束统一放出；若前方又有台阶，
+      `follow_move` 内会再次调用原版 guard advance。
+  * 与 2.0.256 的输入阻断衔接：若引擎因同一次物理按键提前请求 MID/HIGH，仍被
+    `follow buffered` 拦截；新增对引擎 guard dash 重复请求的同样判断
+    `follow_buffered_request`，有后续缓冲时不在起手/攀爬中提前重启，统一留到
+    16:39 0x575 或链结束。
+  * 临时 ground 上下文故意保持 `ground.actor=0`，避免 `begin_move_at` 把原生
+    guard advance 误认为仍在自定义 DASH_F 中而做一次不存在的冲刺耐力返还。
+  * 保留 2.0.256 的全程采集（含空中攀爬帧）、缓冲在链活动期间不递减、链后 30 帧
+    宽限、2.0.255 的走路清除窗口、2.0.254 的途中台阶原生 guard advance 及
+    2.0.253 的 raw X/A 拦截。
+- 测试/哈希：ABI(2,0,257)、module id `MHGU.Lance.P13.zrguard257`、启动2.0.257；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；新增物理 read_input
+  采集、TACKLE 转换、临时 ground 上下文、follow_move 统一分派、通用 follow 日志与
+  guard dash 重复请求缓冲断言。NRO 581,632字节，SHA-256
+  `6b62bf9f749a18f0909c569f8326e45b144dd0c683b33ffbb16421ba1e9742c9`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.257 后）：
+  1. 上台阶后（甚至起手/攀爬中就按）接 X/A 仍按原规则；接 B、Y、ZR、ZR+X、ZR+A、
+     X+A、ZR+X+A 时应与平地盾冲/盾撞同样放出（盾撞书 ZR+X 按平地转普通 MID）。
+     X/A 仍会打原有的
+     `kind=dash ... move=leap/bash` 或 `kind=tackle ...` 日志；其他招看
+     `native guard step follow: kind=%u input=%u move=follow ...`。
+  2. 盾撞书在上台阶后按 ZR+X 应出普通 MID 而不是再次盾撞；按 ZR+A 仍是反击。
+  3. 后续若是 B 后跳、防御、再起手盾冲/盾撞、人车/盾车/原版冲刺，均应在
+     16:39 0x575 或链结束后响应；若同方向还有台阶，新盾冲/盾撞会再走原版 guard advance。
+  4. 若某个招仍未响应，请告诉我具体按键和平地是否可用；我会直接读实时日志并对照
+     `follow_move` 对应的 input/move 与 follow 缓冲日志。
+
+本版为 2.0.256（上台阶 guard advance 全过程中都接收并缓存攻击输入；带日志测试版）：
+- 用户反馈：上台阶动作（guard advance）过程中就需要接受打算打出的攻击输入，
+  包括飞身跃入、挥盾攻击和普攻；现在要等到停车/收招动作才能按，卡手。
+- 2.0.255 的问题：`native_guard_step_follow_update` 只在 `16:39` 或链结束后采集
+  X/A，起手 `16:22` 和攀爬 `1:134/137/138`、`4:17` 阶段按下的攻击不会被记录；
+  缓冲 TTL 还会在整条上台阶链中正常递减，按早了可能到收尾就过期。
+- 2.0.256 ground.inc：
+  * 采集范围扩为整条原版 guard advance 链：`16:22`、`1:134/137/138`、`4:17`、
+    `16:39` 和链结束后都接收；判断条件为
+    `chain_step = chain_active && native_guard_step_allowed(actor)`。
+  * 捕获不再要求 `landed`；攀爬中的空中帧也可记录，实际执行仍等落地后。
+  * 缓冲输入在原生链仍由本 actor 持有的期间不递减 TTL，整条链走完后再按 30 帧
+    宽限执行，所以按早不会丢。
+  * 盾冲（DASH_F）：整条链任意阶段，未按 ZR 的 X 或 A 都会缓存；在最早可执行的
+    `16:39 0x575`（或链结束）放出：X→挥盾 BASH，A→飞身跃入 LEAP。`16:39` 内
+    新按的 X 现在也会先缓存，不再依赖引擎回放；ZR 仍保留 guard/counter 语义。
+  * 盾撞（TACKLE）：整条链任意阶段 X→普通 MID、A→普通 HIGH；ZR+X 仍按平地规则
+    转普通 MID，ZR+A 留给 guard counter。
+  * 新增 `climb/step attack deferred by follow buffer` 日志：引擎若因同一次物理
+    按键请求 MID/HIGH，会被后续缓冲拦截，不会提前抢成普通攻击。
+  * `lance_group1` 也调用 follow_update，覆盖 `1:134/137/138` 与 `1:0` 阶段。
+  * 保留 2.0.255 的走路即清除窗口、2.0.254 的途中台阶原生 guard advance 与盾撞
+    不自动重复、2.0.253 的物理 raw X/A 拦截。
+- 测试/哈希：ABI(2,0,256)、module id `MHGU.Lance.P13.zrguard256`、启动2.0.256；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；新增全链采集、
+  空中捕获、缓冲不递减、延迟引擎攻击日志及 group1 入口断言。
+  NRO 581,632字节，SHA-256 `146c8326e217109a098ad5eece6a98c9c5eb3a146c59b917f98b367d01ace56e`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.256 后）：
+  1. 上台阶起手/攀爬中就按 A 或 X（盾冲书、未按 ZR），即使很快松开，日志应在
+     `current=16/22` 或 `current=1/134` 时出现 `native guard step follow queued`，
+     随后在 `16:39 0x575` 出现 `kind=dash input=high move=leap` 或
+     `kind=dash input=mid move=bash`；不应再等停车后才响应。
+  2. 若引擎因这次按键提前请求 MID/HIGH，应看到
+     `climb/step attack deferred by follow buffer`，而不是普通攻击抢先出现。
+  3. 盾撞书在起手/攀爬中按 X/A 应分别缓存为普通 MID/HIGH，并在可执行节点放出；
+     ZR+A 仍按 guard counter 处理。
+  4. 正常走路后（2.0.255 修复）不会因为残留窗口误吃按键；开始走动后窗口立即清除。
+
+本版为 2.0.255（修上台阶后的连招窗口在普通走路时仍保留；带日志测试版）：
+- 用户反馈：「又出现了两次自动普攻」；随后补充「好像是普通走路上台阶，才打算按盾冲，
+  结果打出普攻了」。
+- 2.0.254 实时日志核对（2027-01-02 00:48:09 启动、00:51 退到后台，共 1891 行）：
+  * 全日志没有普通 MID/HIGH 的 `state=16 action=25 motion=0x5d9/0x5da` 启动，也没有
+    `native guard step follow: kind=dash input=mid move=bash` 或 tackle follow 记录。
+  * 有 3 次上台阶后的飞身跃入 `native guard step follow: kind=dash input=high move=leap`
+    （L543、L1279、L1864）；三次入队前都记录了物理 A 按下 `raw_pressed=0x100`
+    （L542、L1278、L1860），不是引擎回放 pressed=0x100。其余 action25/0x5fe 是
+    B/EVADE 触发的后跳/垫步，不是普通攻击。
+  * 所以若你看到的是飞身跃入，日志表明它是物理 A 边触发的 A→LEAP（也是本版要求的
+    上台阶盾冲后续）；如果不是飞身跃入，则这两次不在当前这份 00:48 启动日志里，或需要
+    再看具体时刻。日志里没有 2.0.254 把 ZR+X 盾冲变成普通 MID/HIGH 的记录。
+- 但检查代码发现一个真实窗口漏洞：2.0.254 把 `group 2 action 0` 当作静止来保留连招窗口，
+  而这个状态实际就是 `walk_action` 的普通走路/移动处理器。玩家开始正常走路后，窗口在
+  90 帧内仍可能保留，边走边按 X/A（或盾撞书按 ZR+X）会被当成上台阶后的连招。即使这次
+  两次日志事件是 A→LEAP，这个漏洞也必须修。
+- 2.0.255 ground.inc：
+  * 新增 `native_guard_step_ground_idle(actor, group, action)`：仅 `group 1/2 action 0`、
+    摇杆无输入 (`stick(actor)==false`)、水平速度平方 `< 4`（水平速度 <2）时才认为仍处
+    静止；一旦恢复走路摇杆或实际水平位移，立即判定非静止。
+  * `native_guard_step_maintain` 的期望状态和 `native_guard_step_follow_update` 的
+    `chain_ended` 都改用该 helper；正常走路上台阶时连招窗口立刻清除，不再边走边吃
+    ZR+X/X/A。
+  * 不改 16:39 内物理 A→LEAP 的规则；不改盾冲/盾撞所有上台阶（含途中）走原版
+    guard advance、盾撞不自动重复、上台阶后连招映射与 30/90 帧窗口本身。
+- 测试/哈希：ABI(2,0,255)、module id `MHGU.Lance.P13.zrguard255`、启动2.0.255；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；新增静止判定、
+  走路/摇杆/水平速度清除条件的测试断言。NRO 581,632字节，SHA-256
+  `857ebbeae834c086e51640ca867cfbc2a5b926304b0b3d5c1e527a48ded6b94e`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.255 后）：
+  1. 上完一个原版上台阶动作后，正常走路/上普通台阶时按 ZR+X，应直接出盾冲或原版
+     guard advance，不应出飞身跃入/挥盾/普通 MID。走动后日志里不应再出现紧接着的
+     `native guard step follow queued`；只有停下后才允许保留这个后续窗口。
+  2. 上台阶后停在原地按 A/X，仍应接飞身跃入/挥盾；盾撞书仍按原规则接普通 MID/HIGH。
+  3. 若再次看到“不是飞身跃入的自动普攻”，请告诉我大致是第几次/什么场景；我会直接读
+     下一次实时日志，重点查 `trace ... action=25 motion=0x5d9/0x5da` 以及其前 5 行。
+
+本版为 2.0.254（盾冲/盾撞所有上台阶统一走原版 guard advance，并补齐上台阶后的连招窗口；带日志测试版）：
+- 先澄清 2.0.253 的现状：当时只有“起步时已经探到前方台阶”的盾冲/盾撞才走原版
+  guard advance；盾冲或盾撞起步后冲出途中才遇到台阶，仍会走旧的 1:137/138 攀爬。
+  2.0.254 才把“途中才遇到台阶”也改为原版 guard advance。
+- 用户要求：1) 盾冲和盾撞的所有上台阶，包括冲刺途中才遇到台阶，都必须走原版盾系
+  guard advance；2) 盾撞上台阶后不能再自动补一次盾撞；3) 上台阶后的连招窗口要跟
+  平地一致：盾冲 X→挥盾(BASH)、A→飞身跃入(LEAP)；盾撞 X/A→普通 MID/HIGH，不重复盾撞。
+- 2.0.254 ground.inc：
+  * native guard step 的 begin/prepare/arm 全链路记录本次类型 `follow_kind`：
+    盾冲 DASH_F(move=4) 或盾撞 TACKLE(move=10)。
+  * `update_ground` 的 high step ahead 分支：`DASH_F/TACKLE` 即使冲刺途中才探到台阶，
+    也先调用 `native_guard_step_begin(... ledge_direction, 22u, 0, kind)` 进入原版
+    `16:22` guard advance；成功后直接跳过旧的 1:137/138 和旧 handoff。只有原版启动
+    失败时才保留旧回退，并记录 `guard dash mid-step native start failed, old climb fallback`。
+    成功后记录 `guard dash mid-step -> native guard advance: move=%u dir=%u height=%.1f dist=%.1f frame=%.1f`。
+  * 把引擎的 guard dash 请求识别（`engine_guard_dash_request`）提前到 tackle 书转换之前，
+    避免盾撞上台阶后原版 `16:39` 后续请求被误转成第二次 TACKLE；盾撞上台阶后停在
+    原版 `16:39` 收尾并回到 guard/idle，不再自动补一次盾撞。
+  * 新增上台阶后的连招窗口 `native_guard_step_follow_update`（在 action/movement/weapon/
+    guard 入口优先处理）：
+    - 盾冲：处于原版 `16:39` 的 0x575 阶段或链已结束时，A（未按 ZL）→飞身跃入 LEAP，
+      日志 `native guard step follow: kind=dash input=high move=leap ...`；X 在 16:39 内
+      仍交给原版挥盾，链结束回到 guard/idle 后 X→挥盾 BASH（2.0.256 又改为 16:39
+      内的 X 也先进入本缓冲，不再依赖原版回放），日志
+      `native guard step follow: kind=dash input=mid move=bash ...`。
+    - 盾撞：X→普通 MID、A→普通 HIGH（不再重复盾撞）；ZR+X 按平地盾撞规则也转普通 MID，
+      ZR+A 仍留给 guard counter；日志 `native guard step follow: kind=tackle input=%u move=%u ...`。
+    - 连招输入最多缓冲 30 帧；链结束后窗口保留 90 帧；只在 16:39 后续或刚回到
+      guard/idle 时有效。2.0.254 误把 `group 2 action 0` 整体当静止（该状态也承担普通
+      行走），实际边走边仍可能保留窗口；2.0.255 已改为真正静止才保留。
+    - 详细入队日志：`native guard step follow queued: kind=%u input=%u current=%u/%u motion=0x%x frame=%.1f raw_pressed=0x%x`。
+  * 保留 2.0.253 的物理 raw X/A 判断（拦住引擎回放的 pressed=0x100 自动 HIGH）、
+    2.0.252 的 1:134→16:39 放行、2.0.251 的 24 帧 grace、松盾队列清理和链结束重复盾冲拦截。
+- 测试/哈希：ABI(2,0,254)、module id `MHGU.Lance.P13.zrguard254`、启动2.0.254；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；新增 follow 状态变量、
+  follow_update、三类 follow 日志、途中原生 handoff、engine_guard_dash、follow_kind 等断言。
+  NRO 581,632字节，SHA-256 `2079d62bc8c7d11004b1d7b4bbb469ba3caa02f2b0a32cf0ffd67028c2f66dd0`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.254 后）：
+  1. 盾冲/盾撞冲刺途中才遇到台阶时，应看到 `guard dash mid-step -> native guard advance`
+     （盾冲 move=4、盾撞 move=10），随后是原版 `16:22 -> 1:134 -> 16:39`；不应再出现
+     move=4/10 的 `native ledge climb handoff ... action=137/138`。
+  2. 盾冲上台阶后按 A 应接飞身跃入，日志 `kind=dash input=high move=leap`；按 X 应接挥盾，
+     链结束后按 X 日志 `kind=dash input=mid move=bash`。
+  3. 盾撞上台阶后按 X/A 应接普通 MID/HIGH，日志 `kind=tackle input=%u move=%u`；
+     不应再自动出现第二次盾撞，也不应再在 16:39 后看到 `native guard dash request -> shield tackle (tackle book)`。
+  4. 2.0.253 的 `climb/step stale attack suppressed ... raw_pressed=0x0` 仍应拦住引擎回放的
+     pressed=0x100 自动 HIGH；只有真实按下 X/A 才应出现 `allowed by fresh raw press`。
+
+本版为 2.0.253（修 2.0.252 仍遗漏的一次上台阶后自动 HIGH；带日志测试版）：
+- 用户反馈：「有遇到过上台阶自动出普攻，一次。你看看」。
+- 2.0.252 实机日志核对（2027-01-02 00:12 左右，平板实时日志，2406 行）：
+  * 唯一一次无操作自动普攻在 L1318-L1327：
+    - 上台阶收尾 `state=1/137 -> 16:87/0x53d -> 0x594 -> 0x569`；
+    - 随后 9 帧引擎请求 `16/8`（HIGH），日志连续出现
+      `climb/step stale attack suppressed: req=16/8 current=16/87 motion=0x569 input=0 held=0x0 pressed=0x0 raw_pressed=0x0`，
+      这些帧都被拦住；
+    - 下一帧 `trace: state=16 action=25 motion=0x5da frame=0.0 held=0x100 pressed=0x100 stick=0`，
+      自动 HIGH 放出。
+  * 根因：2.0.251/2.0.252 的“新按键”判断用的是 `read_input()`（actor 的 held/pressed）。
+    引擎在恢复末的取消节点会重新生成/回放 `pressed=0x100` 的 A 边；它不是玩家物理
+    按下，但 `input` 变成 INPUT_HIGH，条件 `input != INPUT_MID && input != INPUT_HIGH`
+    因此放行。也就是说上一版只拦住了 `pressed=0` 的请求，没拦住引擎自己合成/回放的
+    pressed 边。
+- 2.0.253 ground.inc：
+  * 攀爬/上台阶恢复段的 group16 MID/HIGH 拦截改为检查输入钩子开头保存的
+    `raw_input_pressed`（任何 ZR/切书/脸键/引擎回放之前）：
+    - 若 `(raw_input_pressed & (HUNTER_X | HUNTER_A)) == 0`，一律 `return 0` 并记
+      `climb/step stale attack suppressed: ... raw_pressed=0x%x`；
+    - 只有物理 X/A 的原始按下边（raw_pressed 对应位为 1）才允许攻击，并记
+      `climb/step attack allowed by fresh raw press: ...`，下次可直接从日志确认
+      是物理按下还是引擎回放。
+  * 仍只在当前为 `16:87` 攀爬恢复或 `native_guard_step_recent()` 时生效；
+    普通状态攻击、主动在恢复中按 X/A 不受影响。
+  * 2.0.252 的 `guard step engine follow request passed natively`（修 1:134→16:39
+    中途定住）、2.0.251 的松盾队列清理、链结束重复盾冲拦截、24 帧 grace 全部保留。
+- 保留：2.0.250 落地刺 B/落地 aim/恢复段上台阶等；2.0.249 攻击限角 20°。
+- 测试/哈希：ABI(2,0,253)、module id `MHGU.Lance.P13.zrguard253`、启动2.0.253；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；
+  NRO 581,632字节，SHA-256 `f8eb3dc0a2807c01c28d2aaf6e8303b4e429ede3242911cb3578ceda7433f0dc`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.253 后）：
+  1. 反复上台阶时，若引擎再次请求无物理按下的 HIGH，应看到
+     `climb/step stale attack suppressed ... raw_pressed=0x0`，不再进入
+     `state=16 action=25 motion=0x5da`。
+  2. 主动按 X/A 时，应看到 `climb/step attack allowed by fresh raw press`，且
+     `raw_pressed` 带 `0x20` 或 `0x100`；攻击仍正常。
+ 
+本版为 2.0.252（修 2.0.251 导致上台阶动作播放中途定住；带日志测试版）：
+- 用户反馈：「离谱，上台阶的动作播放到一半定住了不能动」。
+- 原因：2.0.251 的上台阶重复请求拦截覆盖面过大。原版 guard advance 链为
+  `16:22 -> 1:134 -> 16:39`；引擎在 actor 仍处于 `1:134` 时会请求 `16:39`
+  后续段。2.0.251 把这条请求也按“无新按键的重复请求”直接 `return 0`，
+  导致 `1:134` 结束后没有后续动作接上，停在收尾帧不能动。
+- 2.0.252 ground.inc：
+  * 在活动链窗口内，若当前 actor 仍在爬升阶段（`1:134/137/138` 或 `4:17`），
+    且请求是引擎的 guard dash（`engine_guard_dash`），则不再拦截，改为调用
+    `native_action(actor, group, action, param)`，让原版 `16:39`（或 `16:22`）
+    后续段正常播放。新增日志：
+    `guard step engine follow request passed natively: req=%u/%u current=%u/%u motion=0x%x held=0x%x pressed=0x%x raw_pressed=0x%x`。
+  * 一旦进入 `16:22/16:39` 或链结束进入 grace，仍按 2.0.251 规则：没有新按键的
+    重复请求继续 suppress，避免自动自定义 DASH_F；无新输入的攀爬/上台阶普攻、
+    松盾旧队列仍被阻挡。
+  * 2.0.251 的 `raw_input_pressed`、24 帧 grace、攀爬/上台阶自动普攻拦截、
+    松盾旧队列清理、链结束后的重复盾冲拦截全部保留。
+- 保留：2.0.250 的落地刺恢复期 B、落地 aim 仅空中、恢复段预输入 ZR+X 也走原版
+  上台阶、`1:134` 防御保持；2.0.249 攻击限角 20°；2.0.248 原版台阶动作。
+- 测试/哈希：ABI(2,0,252)、module id `MHGU.Lance.P13.zrguard252`、启动2.0.252；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；
+  NRO 581,632字节，SHA-256 `2d035498792143919d0a673ad4b7772f60d3e84f419766f5650a42b8322de387`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.252 后）：
+  1. 上台阶应完整走完 `16:22 -> 1:134 -> 16:39` 并回到举盾/可移动状态；
+     日志应看到 `guard step engine follow request passed natively`。
+  2. 不应再停在 `1:134` 收尾帧不能动；也不应恢复成无操作自动出 HIGH 普攻或
+     自动接自定义 DASH_F。
+  3. 若仍卡住，我会继续直接读取平板实时日志；重点看最后一条
+     `guard step repeat request suppressed` 的 `req/current`，判断是否还有别的
+     阶段被误拦。
+ 
+本版为 2.0.251（修上台阶后没操作却自动出普攻/自动续接盾冲；带日志测试版）：
+- 用户反馈：「上台阶触发了普攻。我没操作」。
+- 2.0.251 实机日志核对（2.0.250，平板实时日志，2027-01-01 23:40 左右）：
+  * 这次原版 guard advance 上台阶链本身正常：
+    `16:22/0x575 -> 1:134/0x53c -> 16:39/0x575`；`native guard advance step handoff`
+    成功，未出现 `native guard advance step start failed`。
+  * 自动 HIGH 普攻（情况 A，松盾触发排队攻击）：上台阶后松开 ZR 进入
+    `state=32 action=2 motion=0x507` 时，日志出现
+    `guard release cancel: input=2 action=2 motion=0x507`，紧接着
+    `state=16 action=25 motion=0x5da`（HIGH 普攻）。`input=2` 是 INPUT_HIGH；
+    当时的 A 是上台阶过程中残留/合成的 held 位，松盾时 guard_queue 里的旧 HIGH
+    被 guard_follow 执行。例：L943-L953。
+  * 自动普攻（情况 B，攀爬恢复末引擎请求）：普通/垫步上台阶收尾
+    `state=16 action=87 motion=0x53d -> 0x594 -> 0x569` 后，引擎直接请求
+    group16 MID/HIGH，日志可见 `held=0x100, pressed=0x0` 或
+    `held=0x0, pressed=0x0`，随后 `state=16 action=25 motion=0x5da`。
+    即没有新的 X/A 按下，只有 held 位/引擎请求，mod 仍把它当成普攻起手。
+    例：L1232、L1316。
+  * 自动自定义 DASH_F（情况 C，上台阶后重复盾冲请求）：原版上台阶结束后
+    引擎再次发 guard dash 请求；旧重复拦截只覆盖当前状态 `16:22/39`，
+    没覆盖 `1:134` 和链结束后的短暂窗口，于是出现
+    `dash stamina cost: move=4` -> `state=16 action=22 motion=0x5dc`。
+    例：L3295-L3305（当时 `state=1/134`）。
+- 2.0.251 ground.inc：
+  * 输入层新增 `raw_input_pressed`：在 `lance_quest_input` 开头捕获原始按下边
+    （早于 ZR/切书/脸键合成），用于区分真按键和残留/合成的 X/A/ZR。
+  * 新增上台阶链的短 grace：`native_guard_step_grace_actor/grace`；原生链离开
+    allowed 时记 24 帧，`native_guard_step_recent(actor)` 同时认活动链和 grace。
+    新链开始时清 grace。
+  * 无新输入的普攻拦截：当前为 `16:87` 攀爬恢复或 `native_guard_step_recent()`
+    且引擎请求 group16 MID/HIGH、但没有新的 MID/HIGH 输入时，直接忽略并记
+    `climb/step stale attack suppressed: req=... current=... motion=... input=... held=... pressed=... raw_pressed=...`。
+    新按 X/A 仍正常出招。
+  * 松盾旧队列拦截：上台阶活动/grace 期间，没有新的原始动作按下时，清掉
+    `guard_queue` 里的旧 follow 并跳过松盾时的 guard follow 执行；日志
+    `guard step stale follow cleared: ...` / `guard release follow suppressed after step: ...`。
+    这对应情况 A，松 ZR 不再自动打 HIGH。
+  * 上台阶后重复盾冲拦截：活动链或 grace 内，没有新的 X/A/ZR/R/WEAPON_R/SPECIAL
+    按下时，忽略 input/engine guard dash 请求并记
+    `guard step repeat request suppressed: ...`；覆盖 `1:134` 与链结束后窗口。
+    真正重新按 ZR+X 仍可发动。
+  * 以上只针对没有新按键的残留/合成输入；上台阶链本身和原版防御保持不变。
+- 保留：2.0.250 的落地刺恢复期 B 组合垫步、落地 aim 仅空中、恢复段预输入 ZR+X
+  也走原版上台阶、1:134 防御保持；2.0.249 攻击限角 20°；2.0.248 原版台阶动作。
+- 测试/哈希：ABI(2,0,251)、module id `MHGU.Lance.P13.zrguard251`、启动2.0.251；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；
+  NRO 581,632字节，SHA-256 `2cc86ff2556e1aaddf5b47c694fa4dcc2e9885e6e12b9ecd0de3f0fc1d230359`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示（重启加载 2.0.251 后）：
+  1. 上台阶/盾撞上台阶时不再自动出 HIGH 普攻，也不自动接 DASH_F；
+     日志应出现上述 stale/suppressed 行，而不再出现上台阶后的
+     `guard release cancel: input=2` 或无新按下的 `16:25/0x5da`。
+  2. 上完台阶后主动按 X/A 仍应正常普攻；主动重新按 ZR+X 仍应正常盾冲/上台阶。
+  3. 若仍有自动动作，我会继续直接读取平板实时日志，按 suppressed 行前后的
+     `held/pressed/raw_pressed` 定位是否还有另一条动作请求路径。
+
+本版为 2.0.250（修落地刺恢复期按 B 变成自由态垫步；修恢复段预输入 ZR+X 绕过原版上台阶动作；带日志测试版）：
+- 2.0.250 实机日志核对（2.0.249，平板实时日志）：
+  * 上台阶：`native guard advance step handoff` 成功 9 次，未出现
+    `native guard advance step start failed`；每次随后都进入
+    `state=1 action=134 motion=0x53c`，说明原版 guard advance 上台阶链确实启动。
+  * 但同一份日志里，多次 ZR+X 是在前一个动作的恢复段预输入（收刀攻击 follow、
+    切书 follow、落地刺 follow、攀爬/垫步恢复等）。这些输入由 follow 直接启动旧的
+    自定义 DASH_F/TACKLE（`0x5dc/0x5e4`），绕过了 2.0.248 新建的台阶预判，
+    之后仍走旧的 `native ledge climb handoff`（`state=1 action=137`）。这就是
+    “看起来失败了一次、没有采用刚改的上台阶动作”的原因，而且不止一次。
+  * 落地刺接 B：B 在 F32 之前预输入时，日志为
+    `charge jump landing follow: input=11 ... frame=32.0`，正常走组合垫步；
+    B 在 F32 或更晚（日志中 F34/F35）按下，或落地刺（0x595）结束后的 0x570
+    阶段按下时，引擎立刻发 `1:13` / `1:56` 请求，被当成自由态垫步：
+    日志为 `free hop: stick=... heading=... move=30`（HOP_F），于是先面向摇杆、
+    再向前垫步。落地刺 0x595/0x570 的 aim 逻辑还缺少“仅空中”保护，恢复段按住
+    X/A 推杆也可能再次改向。
+- 2.0.250 ground.inc：
+  * 落地刺恢复期 B：新增 `landing_thrust_recovery` / `native_evade_landing`。
+    当当前为 `state=16/action=86/25/6` 且 `motion=0x595` 或 `0x570` 时，
+    引擎的 `1:13 / 1:55 / 1:56` B 请求不再走自由态分支，而是按当前朝向做
+    `hop_direction(..., big_backstep=true)` 组合垫步（后/侧/前；不面向摇杆），
+    并清除已排队的 landing follow，避免同一 B 被执行两次。
+    日志：`landing thrust recovery hop: stick=%u heading=%u move=%u`。
+  * 落地 aim：`steer_charge_jump` 的 aim 改向只在真正空中生效；增加
+    `if (motion == 0x595 || landed(actor)) return;`，落地及恢复段不再被
+    按住/按下的 X/A + 摇杆改向。
+  * 恢复段预输入上台阶：新增共享 `native_guard_step_begin()`（预判 640 内
+    50..260 高台阶后走原版 `16:22`）。接入位置：
+    - `follow_move` 的 INPUT_STEP / INPUT_TACKLE：只在即将启动的盾冲/盾撞为
+      前向（DASH_F/TACKLE）时预判；先在行进朝向探测，未命中再用记录的摇杆方向
+      探测（与旧的自定义冲刺途中按摇杆找台阶一致）。成功后日志
+      `guard step follow handoff: input=%u move=%u step=%u heading=%u`，
+      并清除 JUST 组合状态、清掉旧 move。
+    - `start_free_guard_dash`（精防/垫步尾自由方向盾冲）。
+    - `lance_movement` 步行中 ZR+X 直接起步的 TACKLE。
+    命中后统一先 `native_guard_step_prepare` 再启动原版 `16:22`，不再启动旧
+    DASH_F/TACKLE，也不走旧 137/138。
+  * 原版上台阶链的防御保持：实时日志证明原版 guard advance 链为
+    `16:22 motion=0x575` -> `1:134 motion=0x53c`；2.0.248 的 allowed 列表只有
+    1:137/138，会在这段清掉 GUARD_FLAG。2.0.250 增加 `(group == 1 && action == 134)`，
+    让防御保持覆盖真正走完的原版上台阶动作；原 16:22/39、1:137/138、4:17 保留。
+  * 说明：2.0.248 静态核对的原生 w03 motion 是 `0x13fd`；实时 preview 日志中
+    `native guard step guard active` 的 MOTION 值为 `0x575`
+    （随后 `state=1 action=134 motion=0x53c`）。日志验证应按实际追踪值看。
+- 保留：2.0.249 的攻击限角 20°（TURN_20_DEGREES）、2.0.248 原版台阶动作与
+  防御保持、2.0.247 普通防御起手/收盾防御、2.0.245 绝对回避真实总帧数等。
+- 测试/哈希：ABI(2,0,250)、module id `MHGU.Lance.P13.zrguard250`、启动2.0.250；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；NRO 573,440字节，
+  SHA-256 `ae586d7d72d61e44c830e60bcb387672d8ac9b1e8a814989bc4b99fb7c9111d3`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+
+本版为 2.0.249（把此前改过的攻击锁 15° 全部统一改为 20°；保留 2.0.248 原版台阶动作等；带日志测试版）：
+- 用户要求：「把我们改过的攻击锁15度的数值一起改成20度」。
+- 2.0.249 ground.inc：
+  * 将 `TURN_15_DEGREES = 65536 / 24`（约15°）改为 `TURN_20_DEGREES = 65536 / 18`
+    （约20°），并同步所有引用、注释与测试断言；不再保留 `TURN_15_DEGREES`。
+  * 统一改为 20° 的攻击限角：
+    - 普攻/垫步后 MID/HIGH 起手、普攻→普攻、垫步→普攻的转向（2.0.175/2.0.176）；
+    - 防御冲刺/盾牌冲刺→飞身跃入的 Aim 限角（2.0.198，LEAP aim_attack）；
+    - 盾冲/盾牌冲刺→终结刺（A）入口，以及与盾牌冲击（X）共用的入口限角（2.0.217）；
+    - 流转第二段→终结刺入口（2.0.240）。
+  * 未改：盾冲途中持续转向速度（`SHIELD_CHARGE_TURN_SPEED`）、盾冲入口方向
+    （`SHIELD_CHARGE_ENTRY_TURN`）、`CROSS` 等仍使用 `TURN_30_DEGREES` 的其它路径。
+  * 新增断言：`TURN_20_DEGREES` 常量与各处限角引用、`TURN_15_DEGREES` 不存在。
+- 保留：2.0.248 公会风格盾撞上台阶改用原版 guard advance（原生 motion `0x13fd`）并全程
+  保持 `GUARD_FLAG`；2.0.247 普通防御起手/收盾保持防御；2.0.245 绝对回避真实总帧数等。
+- 测试/哈希：ABI(2,0,249)、module id `MHGU.Lance.P13.zrguard249`、启动2.0.249；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；NRO 573,440字节，
+  SHA-256 `5da4c870706d56e3008823524eb64ad1f7700037b4d2e7ca88997a621ce98585`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+
+本版为 2.0.248（公会风格盾撞上台阶改用原版 guard advance 动作，并在该段全程保持防御；带日志测试版）：
+- 用户反馈：「你看看日志最后我操作的，我用公会风格，盾撞上台阶调用的动作跟mod的不一样，用它的那个。检查它有没有防御效果之类的机制。」
+- 实机日志（build2.0.247）证据：
+  * 前面的盾撞/防御冲刺都是 mod 自定义动作：引擎请求 `group=16 action=22` 后被改为
+    `DASH_F/TACKLE`，trace 为 `state=16 action=22 motion=0x5dc/0x5e4`（`0x5dc` 防御冲刺、
+    `0x5e4` 盾撞）。
+  * 最后切到公会风格后，模组的自适应动作库停用（`NATIVE_STYLE`，`preview_actor` 为假），
+    日志里出现引擎放行的 `air action request: group=16 action=22` 和
+    `sprint-boost ... action=0010:0016 → 0010:0009 → 0010:000b`（`16:22` 是原版盾系前冲，
+    这里 `air` 只是模组停用后的诊断名字，不是腾空）。
+  * 核对原版代码：公会风格的盾系前冲是 `group16 action22/39`，其原生动作处理函数
+    （`base+0x1177a78` / `base+0x1179d38`）播放原版 w03 动作库的 **motion 0x13fd**，上台阶
+    由原版地形/攀爬系统接管。mod 过去把引擎的 `16:22/39` 请求直接改写成自定义
+    `DASH_F/TACKLE`，所以上台阶时走的是 mod 自己的 `137/138` 攀爬替换，而不是原版动作。
+- 2.0.248 ground.inc + style.c：
+  * 新增长距离台阶预判 `probe_high_step_ahead_limit`：保持原版 50..260 高度区间与坡面排除，
+    探测距离扩到 640（盾撞上台阶预判用），避免盾撞起步时台阶还不在原 160 范围内而漏判。
+  * 在 `lance_action` 处理引擎 `group16 action22/39` 请求，以及 guard 状态 ZR+X 的
+    `INPUT_STEP/INPUT_TACKLE` 入口时，若摇杆方向前方 640 内有真实高台阶，不再启动
+    自定义 `DASH_F/TACKLE`，直接调用原版 `native_action(actor,16,22/39)`；由原版动作
+    播放原生 motion `0x13fd` 并自行上台阶。平地仍使用 mod 的盾撞/防御冲刺动作。
+  * `lance_guard` 的 guard 状态 ZR+X 起手路径也做同样预判，避免从举盾状态直接进自定义
+    盾撞；若原版动作启动失败，会记录并回退到原路径。
+  * 新增 `native_guard_step_*`：在原生 action22/39 及其后续 `group4:17`、`group1:137/138`
+    的整个上台阶链中保持 `GUARD_FLAG`，退出这些动作后清除；因此原版盾撞上台阶全程有
+    防御判定，攀爬阶段也不会失去防御。原版盾系前冲本身走原版格挡检查；本版没有修改
+    角度、强度、耐力、不可防御或 Guard Up 规则。
+  * 切出 preview/motion bank 时调用 `native_guard_step_cancel()` 清理状态。
+  * 新增诊断日志：
+    - `native guard advance step handoff: request=%u dir=%u height=%.1f dist=%.1f`
+    - `native guard step guard active: state=%u/%u motion=0x%x frame=%.1f flags=0x%x`
+    - `native guard advance step start failed: request=%u state=%u/%u`
+- 保留 2.0.247 普通防御起手/举盾/收盾全程保持 `GUARD_FLAG`，以及 2.0.245 绝对回避真实总帧数等。
+- 测试/哈希：ABI(2,0,248)、module id `MHGU.Lance.P13.zrguard248`、启动2.0.248；
+  build/test/reloc PASS（jump=15，88写入，18个 quest_input 场景）；NRO 573,440字节，
+  SHA-256 `6fee18be49a5fe86ea1b44c0be0611de7bcae34ac359b9ccec6efce3e03b1ae5`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是 v2.0.234。
+- 验证提示：请在 mod 风格（不是公会风格）下推杆 ZR+X 上楼梯，日志应出现
+  `native guard advance step handoff` 和 `native guard step guard active`，随后 `trace`
+  的动作应为原生 motion `0x13fd`，而不是自定义 `0x5dc/0x5e4`；上台阶全程应保持
+  `GUARD_FLAG`。若仍有台阶没有触发该日志，请发日志中的 `step slowed` / `high step ahead`
+  与 `native guard advance step start failed` 行。
+
+本版为 2.0.247（普通防御起手、举盾、格挡硬直与整段松盾全程保持防御；新增格挡判定诊断日志；带日志测试版）：
+- 用户反馈：「检查普通防御起手阶段是否有防御功能，松盾动画是否整段有防御功能，我需要有。检查普通防御碰撞体积，我遇到了没挡住的风压和咆哮感觉不符合直觉」。
+- 实机日志（build2.0.244）证据：
+  * 举盾起手：`trace: state=32 action=0 motion=0x505 frame=0.0` 后立即被
+    `[noarea] blocked hit/hold: group=0040 act=000c`（咆哮）打断，随后
+    `state=64 action=12 motion=0x10c`；另一次 `state=32 action=0 motion=0x505`
+    后 `sprint-boost ... action=0040:0011`（风压）→ `state=64 action=17 motion=0x11a`。
+  * 松盾收盾：`guard release start now: action=1 motion=0x50b` →
+    `state=32 action=2 motion=0x507` → `state=64 action=17 motion=0x11a frame=12.0`
+    （风压 0x03）；另有 `state=32 action=2 motion=0x501` 时被 `action=0040:0004`
+    打断。
+  * 这几次风压/咆哮命中都发生在 state32 action0（起手）或 action2（收盾）期间，
+    而不是 action1 举盾保持/action6 防御移动期间。说明普通防御在起手和收盾阶段
+    缺少 GUARD_FLAG（原版在这些动作阶段不建立格挡有效标志），引擎的原版格挡检查
+    直接拒绝。
+- 2.0.247 ground.inc + style.c（2.0.246 内部构建曾误带 in_carrier 条件，原生 state32 中恒假，已在本版删除并仅保留 landed 判定）：
+  * 新增 `native_guard_enable_flag(actor)`：本地长枪（preview_actor）、落地、
+    在地面载体 `in_carrier`、且 `ACTION_GROUP==32`、`ACTION_NO<=7` 时保持
+    `ACTION_FLAGS |= GUARD_FLAG`；在每帧 `forge_onUpdate` 的
+    `native_guard_flag_maintain(bound_actor)`、`lance_guard` 每帧和
+    `lance_guard_angle` 命中检查时都调用，确保起手第一帧、收盾整段及命中当帧
+    都已生效。
+  * `native_guard_flag_maintain`：退出 state32 且不在自定义 ground 动作时清除
+    该标志并复位记录，避免残留；自定义地面动作（盾撞/冲刺步/JUST 等）仍按原
+    ground `guard_end` 规则管理 GUARD_FLAG，不受影响。
+  * 不改原版格挡强度、角度、耐力、不可防御与 Guard Up：仍走原版 0x2f2ba0 检查；
+    普通防御角度保持 ±140°（GUARD_HALF_ARC=25486）。
+  * 关于「碰撞体积」：MHGU 防御不是独立盾牌碰撞体，而是怪物攻击命中猎人时按
+    当前动作状态 + GUARD_FLAG + 朝向角(±140°) + 耐力/不可防御/Guard Up 规则结算。
+    本次没有改物理碰撞半径或角度，问题在起手/收盾阶段缺少 GUARD_FLAG。
+  * 新增诊断日志（带日志构建）：
+    - `native guard active: action=%u motion=0x%x frame=%.1f flags=0x%x`
+    - `guard angle probe: incoming=%u facing=%u delta=%d state=%u action=%u motion=0x%x flags=0x%x n3214=0x%x n3215=0x%x n3216=0x%x n321c=%d`
+      （最多 120 条，确认风压/咆哮是否走到原版格挡角度检查）
+    - `guard reaction probe: req_action=0x%x param=0x%x state=%u action=%u motion=0x%x flags=0x%x`
+      （最多 80 条，记录 group0x40 反应请求时当前状态与标志）
+- 保留：2.0.245 绝对回避总帧数 bank6 读取、2.0.243 普通格挡硬直锁、
+  2.0.242 禁止攻击加充能等。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,246)、module id
+  `MHGU.Lance.P13.zrguard247`、启动2.0.247；build/test/reloc PASS
+  （jump=15，88写入，18个 quest_input 场景）；NRO 569,344字节，SHA-256
+  `652af0622465fc24c6037846891e613b6b622261759a5b38bdb1de847a64ea7d`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是
+  v2.0.234。
+
+本版为 2.0.245（按物理动作号 bank6/槽0x0c 读取绝对回避真实 LMT 总帧数79，开放窗口取总帧数一半并向上取整；带日志测试版）：
+- 用户反馈：「读读总帧数」。
+- 根因：物理 MOTION 编号高字节是动作库号、低字节是槽位：
+  `bank = motion >> 8`、`slot = motion & 0xff`，动作库对象位于
+  `actor + 0xf04 + 4 * bank`。绝对回避 `0x60c` 是 **bank 6 / 槽 0x0c**（co_6 库），
+  不是长枪 bank 5（预览表/备用表）里的槽 0x10c。2.0.243/244 把 0x60c 当作
+  slot=0x10c 去查 256 项的长枪/预览表，out of range，因此日志始终 `total=0`，
+  实际一直使用 40 帧保底。
+- 2.0.245 ground.inc `native_motion_total`：
+  * 改为按 `motion >> 8` 选择角色动作库 `actor+0xf04+4*bank`，按 `motion & 0xff`
+    取槽位；校验 LMT 对象 vtable（`base + LMT_VTABLE`）与 LMT 数据魔数
+    `0x00544d4c` 后，读取 `header+8` 的总帧数。
+  * 静态数据核对：co_6 槽 0x0c 为 79 帧；实机日志应显示
+    `total=79`。
+  * `absolute_art_cancel_open` 保留真实总帧数：`total>2` 时 `(total+1)/2`
+    （总帧数的一半向上取整）；79 帧时为 40 帧，与此前40帧手感一致，但现在是
+    读出来的真实长度。查不到时仍用40帧保底。不会退回26帧旧窗口。
+  * 不改：绝对回避/准备的动作、无敌帧、X/ZR按键、方向、派生目标；普通格挡硬直锁、
+    攻击充能禁止、流转/冲天方向锁定等均保持。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,245)、module id
+  `MHGU.Lance.P13.zrguard245`、启动2.0.245；build/test/reloc PASS
+  （jump=15，88写入，18个 quest_input 场景）；NRO 569,344字节，SHA-256
+  `c2e830004bff5d90383525f876d3d5ea4ba99ad1826cccb635301686a2ca89e8`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是
+  v2.0.234。
+
+本版为 2.0.244（绝对回避接攻击/防御取消窗口改为总时长一半，查不到时40帧保底；带日志测试版）：
+- 用户反馈：「你说绝对回避接招时机太快是bug造成的，那现在没bug了取消时机我觉得太晚了」。
+- 2.0.243 实机日志（build2.0.243）：
+  `absolute art -> draw attack: action=1 motion=0x60c frame=52.1 total=0 open=52`
+  以及另一次 `... frame=52.0 total=0 open=52`。说明动作确实到第52帧才允许接招，
+  用户感觉已经太晚；同时也确认 `total` 仍为0（动作表查询仍未中找到绝对回避动作），
+  2.0.243 实际生效的是52帧保底值。
+- 2.0.244 修改（ground.inc `absolute_art_cancel_open`）：
+  * `total > 2` 时从 `total * 2 / 3` 改为 `total / 2`（动作总时长的一半）；
+  * `total` 仍取不到时，从52帧改成`40`帧保底（约80帧动作的一半）。
+  * 保留2.0.243的修复：`native_motion_total` 仍依次读取角色当前 MOTION_BANK、
+    原版备用 held_stock、preview；不会退回旧的26帧早开窗口。
+  * 不改：绝对回避/准备的动作、无敌、X/ZR按键、方向、派生目标；2.0.243 的普通格挡
+    硬直锁定、2.0.242攻击充能禁止、流转/冲天方向锁定等均保持。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,244)、module id
+  `MHGU.Lance.P13.zrguard244`、启动2.0.244；build/test/reloc PASS
+  （jump=15，88写入，18个 quest_input 场景）；NRO 569,344字节，SHA-256
+  `9c5f96aea3befcbd69336dc23a3690b407a173121a3dea163fc1b8b6c06c052b`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是
+  v2.0.234。
+
+本版为 2.0.243（绝对回避接攻击/防御真正延后到后1/3；普通格挡硬直期间不再可提前行动；带日志测试版）：
+- 用户反馈：「绝对回避接攻击和防御时机依然太早。非精准防御just hit之外的普通
+  挡住了攻击后可自由行动得太早」。
+- 绝对回避（ground.inc）：
+  * 实机 build2.0.242 日志已给出直接证据：
+    `absolute art draw X buffered: action=1 motion=0x60c frame=25.1` →
+    `absolute art -> draw attack: action=1 motion=0x60c frame=26.1 total=0 open=26`。
+    `total=0` 说明 `native_motion_total` 没有拿到绝对回避动作长度；它原本只读
+    `preview` 动作表（256个动作，0x60c 不在其中），而绝对回避动作来自原版当前/备用
+    动作表。因此旧公式走了 `open=26` 的 fallback，动作在 frame26 就能接拔刀攻击/
+    防御，2.0.235 的“最后1/3才开放”实际上一直没有生效。
+  * 2.0.243 修改 `native_motion_total`：先读角色当前 `MOTION_BANK` 的动作表，
+    再尝试原版备用 `held_stock`，最后才用自定义 `preview` 表；按
+    `motion-0x500` 取 header，返回 `header+8` 的完整长度。这样普通动作/收盾仍按
+    当前表工作，绝对回避能从正确的原版表读长度。
+  * `absolute_art_cancel_open` 的未知长度 fallback 从26改为52（约78帧的2/3）；
+    即使动作表仍查不到，也至少延后到52帧。读表成功后使用实际长度的2/3。
+  * 不改：绝对回避/准备的动作、无敌帧、拔刀攻击/拔刀防御方向、X/ZR按键、取消
+    目标（16:11 / 32:7）、其它狩技与动作。
+- 普通格挡成功后的硬直（ground.inc + style.c）：
+  * 2.0.242 日志中的普通格挡反应为 `state=32 action=5`（如 motion0x5d4/0x5d8）
+    → `action=3`（motion0x5d3）→ `action=1`；实测整段约从 action5 持续到
+    action3/1（约77帧）。原代码只要 `guard_busy_age >= 12` 就在 action>1 时
+    `guard block cancel`；松开ZR时更会直接 `guard release cancel`，因此普通挡住
+    攻击后很早就能取消硬直/自由行动。
+  * 2.0.243 新增 `guard_blockstun_actor/ttl`：在护盾回调看到普通格挡的
+    `action == 5` 时加锁（TTL=100帧，`forge_onUpdate`每帧递减，角色切换/重生清零），
+    直到 `action <= 1` 才解除；锁存期间保持输入缓存（`guard follow queued`），
+    禁止 `guard block cancel`（12帧早取消）和松开ZR的 `guard release cancel`
+    立即执行；等动作恢复可操作后，再把已缓存输入按原逻辑释放。`JUST_HIT`精准
+    格挡专属窗口完全不受影响。
+  * 锁只由普通格挡 `action5` 触发；普通举盾/收盾/防御走路的 `action7/2/6`
+    取消行为、松ZR收盾取消、`JUST_HIT` 的取消/派生均保持原样。
+  * 新增日志 `normal guard blockstun start: action=%u motion=0x%x frame=%.1f`，
+    可用于确认动作5进入硬直锁定；锁存期间不会再出现提前的
+    `guard block cancel` / `guard release cancel`。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,243)、module id
+  `MHGU.Lance.P13.zrguard243`、启动2.0.243；build/test/reloc PASS
+  （jump=15，88写入，18个 quest_input 场景）；NRO 569,344字节，SHA-256
+  `912f9dc40c9b965ba4e5500c4f64a96cba8be63a0f3133fcab49c3bdac8ddce1`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是
+  v2.0.234。
+
+本版为 2.0.242（禁止攻击命中为狩技充能，保留按时间自动充能；带日志测试版）：
+- 用户反馈：「禁止攻击充能」（连续发了两次）。
+- 现有充能来源（arts.inc / 原版）：
+  * 模组 `update_art_charge` 每帧按当前狩技的 cost / charge_frames 向隐藏共享槽
+    `art_charge_stored` 自动充能，再把 `min(stored, ART_REQUIRED)` 写回可见
+    `ART_POINTS`。这是保留的原“曙光风格自动充能”。
+  * 原版攻击命中时会调用 `main+0x2a2720`，把命中增量加到所有狩技槽，并在槽值达到
+    `ART_REQUIRED` 时触发原版满槽提示事件。此前模组在 `art_charge_show` 和
+    `update_art_charge` 中把 `ART_POINTS` 的可见增加（`visible > stored`）吸收为
+    攻击充能，所以打怪也会涨槽。
+- 2.0.242 修改：
+  * ground.inc 新增原版命中加槽拦截：入口 `base+0x2a2720`，先校验原版首两条指令
+    `0xe92d47f0 / 0xed2d8b04` 后再安装 Forge hook。回调仅在
+    `actor == bound_actor && arts_style()`（本地曙光风格长枪）时直接返回，不再执行
+    原版命中加槽函数；其它武器、其它玩家、本地非曙光风格长枪继续调用原 trampoline，
+    不受影响。首次真正拦截时记录
+    `native art attack charge blocked: actor=0x%08x gain=%u`；安装成功/失败分别有
+    `native art attack charge disable ready` / `could not attach native art hit-gain disable`
+    日志。
+  * arts.inc 删除 `art_charge_show` 与 `update_art_charge` 中 `visible > stored` 的
+    攻击增量吸收；任何残留的可见 `ART_POINTS` 增加都会在写回时被丢弃、恢复为隐藏槽值
+    （并按当前 `ART_REQUIRED` 限幅）。因此攻击命中不再增加可见槽、不会累计到隐藏槽，
+    也不会走原版命中满槽提示。
+  * 保留：按时间自动充能、共享容量 830/超额保留、切书保留充能、切换书后按新
+    `ART_REQUIRED` 恢复可见值、使用狩技清空整槽（含绝对狩技/外部清空）、其它狩技与
+    动作、存档格式、ARC。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,242)、module id
+  `MHGU.Lance.P13.zrguard242`、启动2.0.242；build/test/reloc PASS
+  （jump=15，88写入，18个 quest_input 场景）；NRO 569,344字节，SHA-256
+  `3c3a227cf28cad82f10e67be9e780ee77a70d06bf3408dae40d5265e10fac020`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是
+  v2.0.234。
+
+本版为 2.0.241（冲天突刺启动段锁定指令记录方向，不再一直随摇杆转向；带日志测试版）：
+- 用户反馈：「冲天一直转向不对」。
+- 根因（ground.inc）：
+  * `update_ground` 的 `SKY_START` 分支原来在启动段每帧执行
+    `if (!forge_graphics_isMenuOpen() && stick(actor)) { target = input_direction(actor);
+    if (target != ground.sky_to) ground.sky_to = target; ... }`，再 `face(sky_to)`。
+    所以冲天突刺起手后的整个 SKY_START 启动段可以一直转方向，日志还会反复出现
+    `skyward aim steer`。
+  * 与流转相同，普通 art 窗口/切书回避路径在缓冲激活时优先使用窗口打开时的当前
+    摇杆，而不是按下指令当帧记录的 `ground.art_direction`；原版重复 art request
+    也会用后续摇杆刷新已缓冲的方向。
+- 2.0.241 修复（ground.inc）：
+  * 新增 `art_uses_recorded_direction(id)`：对 `ART_SPIRAL` 和 `ART_SKYWARD`
+    返回真。普通窗口、切书/回避缓冲激活时，这两个狩技使用按下指令当帧记录的
+    `ground.art_direction`；原版重复 art request 也不覆盖已缓冲的流转/冲天第一方向。
+    其它狩技和普通动作的瞄准不改。
+  * `SKY_START` 启动段删除每帧 `ground.sky_to = target` 的转向更新及
+    `skyward aim steer` 日志；保留每帧 `face(actor, ground.sky_to)`，用来抵消原版
+    动作把朝向拉回起手前的问题；`ground.sky_to` 在 `begin_lance_art` 起手时锁定为
+    指令记录方向。
+  * 新增 `ground.sky_lock_logged`：启动段内若当前摇杆方向与锁定方向不同，第一次
+    出现时记录 `skyward steering ignored: locked=%u stick=%u frame=%.1f`，不改变朝向。
+  * 起手记录仍保留原日志
+    `skyward aim start: from=%u direction=%u heading=%u->%u stick=%u`，其中 `direction`
+    即本次记录的锁定方向。
+  * 不改：SKY_UP/SKY_DOWN/SKY_LAND 的动作/命中/取消窗口、流转第一段及终结刺限角
+    （2.0.239/2.0.240）、其它狩技、ARC。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,241)、module id
+  `MHGU.Lance.P13.zrguard241`、启动2.0.241；build/test/reloc PASS
+  （jump=15，88写入，18个 quest_input 场景）；NRO 569,344字节，SHA-256
+  `0efbd1972db683bd2ad6d44fcb7280e4f3bd3532003d054e317681ed0e7ce951`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是
+  v2.0.234。
+
+本版为 2.0.240（流转突刺终结刺入场方向限制为当前朝向 ±15°；带日志测试版）：
+- 用户反馈：「流转的终结刺可以自由方向这不对，锁十五度」。
+- 根因（ground.inc）：`follow_move` 的 `SPIRAL_SECOND && INPUT_MID` 分支启动
+  `SPIRAL_FINISH` 后直接 `if (directed) face(actor, heading);`。`heading` 是输入
+  缓冲/指令接受时记录的摇杆方向，角度任意，因而终结刺可以自由转大角度；不像
+  盾车终结刺等入口那样有 15° 限制。
+- 2.0.240 修复（ground.inc）：
+  * 进入终结刺前记录当前 `HEADING`；若该次输入有明确方向（`directed`），先把目标
+    方向按 `limited_direction(current_heading, heading, TURN_15_DEGREES)` 限制为
+    当前朝向 ±15°；`begin_move_at(SPIRAL_FINISH, ...)` 成功后 face 到限角后的方向。
+  * 未推摇杆/无方向输入时保持当前朝向，维持原逻辑。
+  * 发生限角时记录诊断日志
+    `spiral finish entry turn limited: heading=%u target=%u applied=%d limit=%d`。
+  * 不改：流转第一段锁定与早/晚拉拽、第二段 SPIRAL_SECOND、终结刺动作/命中帧、
+    取消窗口、其它武器动作与 ARC。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,240)、module id
+  `MHGU.Lance.P13.zrguard240`、启动2.0.240；build/test/reloc PASS
+  （jump=15，88写入，18个 quest_input 场景）；NRO 565,248字节，SHA-256
+  `97c1767a2e2ade628586b4f1bf5197ff09556f2bdf1d8ba50edeb70b97d27f88`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是
+  v2.0.234。
+
+本版为 2.0.239（流转突刺第一段锁定指令记录方向，不再一直随摇杆转向；带日志测试版）：
+- 用户反馈：「流转释放的时候，可以一直转方向，这不好，接受指令的时候记了什么方向就用什么」。
+- 根因（ground.inc）：`SPIRAL` 第一段在 `frame < 46` 且推摇杆时，每帧执行
+  `ground.spiral_to = input_direction(actor)`，随后 `face(actor, ground.spiral_to)`，
+  所以出招后仍可一直转朝向。另有两处缓冲激活优先用等待窗口期间的新摇杆方向
+  （`ground.art_direction` 虽已在按下指令时记录），没有做到“接受指令时记什么方向就用什么”。
+- 2.0.239 修复（ground.inc）：
+  * `SPIRAL` 起手锁定 `begin_lance_art` 收到的指令方向 `ground.spiral_to` 并清除本次
+    转向日志标记；删除 `frame < 46` 期间对 `spiral_to` 的每帧改写，第一段 `face`
+    始终使用该记录方向，摇杆不再改变第一段朝向或突进方向。
+  * 狩技输入在窗口中缓冲时，若该槽是 `ART_SPIRAL`，激活使用按下指令当帧记录的
+    `ground.art_direction`，不被等待窗口期间的新摇杆方向覆盖；切书/回避等路径里
+    缓冲的流转指令同样使用该记录方向；原版 art request 重复触发时也不覆盖已缓冲
+    流转第一方向。其它狩技和普通动作的瞄准逻辑不改。
+  * 起手框 80~86 / 100~124 的早/晚方向拉拽是流转突刺的独立派生窗口，保留原逻辑：
+    只有在该窗口进入拉拽时才记录当时选择的方向并用于该段，不再有逐帧连续转向。
+    第二段及其终结仍按原有输入窗口派生。
+  * 新增诊断：起手 `spiral aim locked: direction=%u heading=%u stick=%u`；第一段期间
+    若摇杆方向与锁定方向不同，第一次出现时记录
+    `spiral steering ignored: locked=%u stick=%u frame=%.1f`（不改变朝向）。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,239)、module id
+  `MHGU.Lance.P13.zrguard239`、启动2.0.239；build/test/reloc PASS
+  （jump=15，88写入，18个 quest_input 场景）；NRO 565,248字节，SHA-256
+  `cad8fc2aaa6778dd195dd82613cb50e04d9c730210c7d9beeacba1badc023381`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是
+  v2.0.234。
+
+本版为 2.0.238（空中/平地 ZR+X+A 落地不再先出原版人车；猫车后整本替换设置统一重应用；带日志测试版）：
+- 用户实机 2.0.237 日志反馈：「猫车之后出错了人车。书里的设置全部要处理不止狩技」，
+  并说明当前 BLUE 书狩技为冲天、第三项搭配盾牌冲锋；「腾空按zr落地出了人车，我也记不清，
+  有可能是平地组合键出」。
+- 日志证据：猫车 `one-second-revive` 后，`state=16 action=41 motion=0xf held=0x8960
+  pressed=0x8960`，随后 `ZR+X+A queued: state=16 action=41 motion=0x59a landed=1`；
+  原版继续进入 `action47 / motion=0x566`（人车循环），插件此时只做了 `charge guard
+  cancel`。稍后从防御态按 ZR+X+A 能正常以 `input=8` 启动盾牌冲锋，说明书设置和常规
+  路径没问题，问题在腾空/落地期间组合键的缓冲和转换。
+- 2.0.238 修复（ground.inc）：
+  * 输入 hook 识别完整 ZR+X+A 新按下后，若当前书 `book_shield_charge[active_book]` 为
+    “盾牌冲锋”，记录 `charge_human_cart_chord_actor/ttl/landed`，缓冲 180 帧；当前书
+    第三项是“突进”时不记录，原版人车保持不动。
+  * `charge_step` 在原生 Dash/落地状态（`action3`、`action41`、`action47` 的
+    `0x59a/0x566`、`action62`）优先消费该缓冲，先按摇杆改向并
+    `begin_move(SHIELD_RUN, 12)`，当帧切入当前书的盾牌冲锋，不再等原版进入
+    `0x566` 人车后才 `charge guard cancel`。共享落地片段 `0x59a` 的缓冲 B 仍保留在
+    转换之后处理，不占用原有盾车起手、终结刺和跳跃输入。
+  * 未进入人车而落在其它地面动作时给 10 帧宽限，等原版动作启动；超过则丢弃，
+    不让旧组合键在以后突然触发盾车。空中与平地组合键都走同一缓冲逻辑，以覆盖
+    “可能是平地组合键出”的情况。
+  * 新增日志：`charge landing human cart chord queued: ...`、
+    `charge landing human cart chord -> shield charge: ...`、
+    `... -> shield charge rejected: ...`、`... cleared ...` / `... expired ...`。
+- 猫车后整本设置统一重应用（style.c + arts.inc + ground.inc）：
+  * 新增统一入口 `sync_book_profile(actor, reason, reset_runtime)`。在角色重新绑定
+    （猫车/重生）、原版改写狩技槽、切书、选择或修改狩技时调用。
+  * 重新应用当前书全部设置：`book_precise_guard`、`book_shield_tackle`、
+    `book_shield_charge` 三项替换技均按 `active_book` 重新确认生效；两格狩技通过
+    `sync_art_slots` 重写原版装备记录 `record+4` 的原始槽、ART_REQUIRED 和 HUD 费用。
+    不再只同步狩技。
+  * 重生或原版槽重置时清掉旧生命残留的待切书、蓄力组合键缓存、盾撞/防御队列、
+    精准防御连段、落地 B 缓冲等；正常切书/美术选择不清理当前输入。
+  * 新增统一诊断 `book settings applied (reason): book=... guard=... tackle=...
+    charge=... art0=... art1=... raw0=... raw1=...`，可一次确认三项替换技和两格
+    狩技是否都与当前书一致。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,238)、module id
+  `MHGU.Lance.P13.zrguard238`、启动2.0.238；build/test/reloc PASS
+  （jump=15，88写入，18个 quest_input 场景）；NRO 565,248字节，SHA-256
+  `7f54370722bf4c1bac4248b7cd32d8b54b7e9fc2d5cdb738ae9405b0a4e77505`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**，最新公开 Release 仍是
+  v2.0.234。
+
+本版为 2.0.237（普攻/拔刀悬崖前瞻延伸到160、普攻按摇杆方向探测；带日志测试版）：
+- 用户实机 2.0.236 日志反馈：「在悬崖边普攻了，没触发腾空」并补「拔刀也要看」。
+  * 日志没有 `normal attack cliff ahead` / `draw attack cliff ahead`。
+  * 普攻 `16:25 motion=0x5d9` 从 y1856.7 起，直到 frame71 结束只有
+    `floor probe stepped up`，没有悬崖前瞻命中；拔刀 `16:11 motion0x582→0x569→0x501`
+    也全程没有悬崖日志。
+  * 同一局稍后向前垫步时出现
+    `high cliff ahead -> action38: move=30 dir=60479 drop=1808.3 dist=160.0 frame=6.0 y=1854.8`。
+    这证明高崖在前方约160单位处才被 `probe_cliff_ahead` 探到，且落差约1808。
+  * 2.0.236 的攻击前瞻只允许32单位，必然漏掉这种高崖；同时普攻只按当前朝向探测，
+    而普攻最多只能向摇杆转15°，摇杆朝向和最终攻击朝向也可能不一致。
+- 2.0.237 修复（ground.inc）：
+  * 高崖（落差>120）攻击前瞻延伸到与垫步相同的160单位；较低台阶（30~120）仍只在
+    32单位内提前触发，避免普通攻击面对远处小台阶就起跳。
+  * 普攻探测方向改为 `ground.step_direction`（开始该动作时按摇杆捕获的方向），
+    不再只看被15°限制后的当前朝向；拔刀继续使用自身瞄准后的 HEADING。
+  * 探测到高崖并触发时，若当前朝向与探测方向不同，先 `face` 到该方向再请求
+    action38。普通攻击的15°转向限制只作用于普通出招，不改变无悬崖时的动作。
+  * 新增诊断日志 `attack cliff probe: kind=%u move=%u action=%u motion=0x%x heading=%u
+    probe=%u stick=%u drop=%.1f dist=%.1f frame=%.1f y=%.1f accepted=%u`
+    （每次攻击起手记录实际朝向、探测方向、摇杆、首个下落样本），以及
+    `attack cliff aim: kind=%u heading %u -> %u probe=%u`（悬崖触发前修正朝向时）。
+  * 2.0.236 的落地防自动地面刺 guard、落地后新按X/A可出招、空中刺链等全部保留。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,237)、module id
+  `MHGU.Lance.P13.zrguard237`、启动2.0.237；build/test/reloc PASS
+  （jump=15，88写入）；NRO 565,248字节，SHA-256
+  `b76b1510b4277012b79995e85b3c514e7e2f3a2bc32878cd606390561182107f`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**。
+
+本版为 2.0.236（拔刀/普攻悬崖前瞻腾空，落地无输入不再自动地面刺；带日志测试版）：
+- 用户反馈：「悬崖边拔刀攻击还是普攻没触发腾空。悬崖腾空下去啥也没按落地后
+  看到地面刺击」。
+- 攻击悬崖腾空（ground.inc，`update_attack_cliff_jump`）：
+  * 保留原拔刀攻击 `16:11` / motion `0x582/0x569/0x501` 的当前落差检查：脚下
+    地面比当前位置低超过 30 或当前近处已无支撑就请求原版 `16:38` 下台阶腾空。
+  * 新增普通刺击覆盖：`ground.move` 为 MID/HIGH 及 LEAP/SWEEP 后的 MID/HIGH 桥接段，
+    或 `16:25` 且 motion 为 `0x5d9/0x5da` 时也每帧检查。
+  * 新增向前悬崖前瞻（`probe_cliff_ahead`，前方 32 单位内、落差 >120）：拔刀攻击
+    只在 `0x582` 的攻击段探测，普通刺击只在动作帧 <=48 的攻击段探测，避免收招时
+    仅因面朝悬崖就起跳。命中即清掉拔刀/地面输入缓冲并设 `PHYSICS_MODE=2`，请求
+    原版 `16:38`，交给原版下台阶/腾空链。
+  * 日志（仅日志版）：`draw attack cliff ahead -> action38: ...`、
+    `normal attack cliff ahead -> action38: ...`、
+    `normal attack downstep jump request: ...`；原 `draw attack downstep jump request`
+    保留。
+- 悬崖腾空落地不再自动出地面刺（ground.inc）：
+  * 新增 `cliff_jump_guard_actor/seen/grace/fresh_attack/age/landing_ttl`。
+    `16:38` 被请求（包括原版垫步/盾撞触发的 action38）时进入悬崖/jump guard；
+    仅统计进入腾空后新按下的 X/A（触发本次悬崖攻击的旧按键沿在 arm 同帧跳过）。
+  * 若随后进入 `16:86 / motion 0x596` 空中刺，只有确实有新 X/A 输入时才解除 guard；
+    此后沿用现有空中刺与落地连段规则。若全程没有新的空中攻击输入，则记录
+    `cliff jump landed without aerial attack`，落地后保留 45 帧保护。
+  * 保护期间 `lance_action` 收到原版 `16` 组 MID/HIGH 攻击请求但没有任何新 X/A
+    按下时返回 0（不开始普通地面刺），并记录
+    `cliff landing stale ground attack suppressed: ...`。这是因为旧攻击按键虽已
+    松开，原版仍可能在落地时补发一个无按键沿的 MID 请求，旧代码会把它转成自定义
+    地面刺。落地后重新按 X/A 仍可正常出招，不影响空中刺链/盾/回避等其它动作。
+  * 日志还包含 `cliff jump guard armed: why=...`、`cliff jump fresh attack input`、
+    `cliff jump aerial attack`、`cliff landing guard expired`。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,236)、module id
+  `MHGU.Lance.P13.zrguard236`、启动2.0.236；build/test/reloc PASS
+  （jump=15，88写入）；NRO 565,248字节，SHA-256
+  `0279f5367ba0b43768c287018e3f436f2ae26b92eea605e16af7e982dccfc786`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**。
+
+本版为 2.0.235（冲刺步/精准格挡不扣耐力、冲天任意动作接续可调向、绝对回避派生延后；带日志测试版）：
+- 用户反馈：「冲刺步格挡住攻击应该不扣耐力才对」「just hit不应该扣格挡耐力」
+  「任何动作接冲天应该可控制方向」「绝对回避接攻击和防御的触发时机太早了」。
+- 冲刺步/精准格挡不扣格挡耐力（ground.inc + style.c）：
+  * 新增 `GUARD_STAMINA_FREE_FRAMES=24`、`guard_stamina_actor/floor/ttl`。
+  * `lance_contact` 中，冲刺步 `DASH_F..DASH_B` 的格挡，以及精准防御成功
+    （`move==JUST` 且在 `GUARD_OPENING` 内、即将转入 `JUST_HIT`）都走
+    `lance_guard_contact_without_stamina`：调用原版 contact 前后读取 STAMINA，
+    若下降立即恢复；同时记录格挡前耐力作为 floor，打开 24 帧护耐窗口，
+    覆盖原版在 contact 返回之后才扣的格挡耐力。
+  * `style.c forge_onUpdate` 在窗口内每帧检查；当前耐力低于 floor 就补回 floor。
+    只补格挡造成的耐力下降，不阻止自然恢复高于 floor。
+  * 冲刺步起手 160 的消耗发生在格挡前，**不退回**；冲刺步半速恢复、伤害、击退、
+    Guard Up、动作状态等全部保持原版。
+  * 普通举盾、力量防御等没有此保护，仍按原版扣格挡耐力。
+  * 相关日志（仅日志版）：`successful guard keeps stamina: move=%u precise=%u
+    kind=%u before=%.1f after=%.1f kept=%.1f`、
+    `guard stamina protected: current=%.1f floor=%.1f ttl=%u`。
+- 冲天突刺任意动作接续可控制方向（ground.inc）：
+  * `ground` 结构新增 `sky_to`。
+  * `begin_lance_art` 的 `SKY_START` 分支把传入的摇杆方向写入 `ground.sky_to`
+    并立即 `face`。所有狩技请求/缓冲路径最终都走这里，所以从任何动作接冲天都会
+    采用当前摇杆方向，不再只沿用上个动作的朝向。
+  * `update_ground` 在 `SKY_START` 整个起手片段每帧：未打开真实菜单且有摇杆输入时
+    更新 `sky_to` 并 `face`；因此起手期间可用左摇杆持续修正方向。进入 `SKY_UP`
+    后方向锁定。
+  * 日志（仅日志版）：`skyward aim start: from=%u direction=%u heading=%u->%u
+    stick=%u`、`skyward aim steer: frame=%.1f direction=%u heading=%u`。
+- 绝对回避接攻击/防御延后（ground.inc）：
+  * 旧窗口 `open=(total+2)/3`（从约动作前 1/3 就开放）统一改为 helper
+    `absolute_art_cancel_open(total)`，返回 `total>2 ? (total*2)/3 : 26`
+    （约动作后 1/3 / 2/3 进度才开放）。
+  * `update_absolute_art_draw`、`update_absolute_art_guard`、`lance_action`
+    的退出拦截和 `lance_weapon` 的 X 路径共四处全部改用该 helper。
+  * 只推迟开放时机；接出的拔刀攻击/拔刀防御动作、方向、按键和后续取消关系未改。
+- 测试/哈希（当前为日志测试构建）：ABI(2,0,235)、module id
+  `MHGU.Lance.P13.zrguard235`、启动2.0.235；build/test/reloc PASS
+  （jump=15，88写入）；NRO 561,152字节，SHA-256
+  `fe85c441e5b25c99a3313d2dbc25c4a20c59e07ea4b4da144b607c1ef10994e4`；
+  ARC未改。--logs开启，**未推 GitHub/未建 Release**。
 
 本版为 2.0.234（原版狩技槽始终跟随当前书）：
 - 用户反馈：「又发现问题，你读日志，冲天书打出了一次绝对回避」，并怀疑
@@ -4885,6 +6010,298 @@ ignored/cancelled/not started 均=0、`art HUD refresh`=6，说明上一版切�
       stick±45°/137/138选择。测试新增常量/旧条件不存在/新条件断言；ABI(2,0,222)、
       启动 riseLance Unbound build 2.0.222 loaded；build/test/reloc PASS；NRO 552,960
       / 17108a48c44269969e91eba4face638f1d8b634e65e88d2795bcd8a2bf48c2ec；ARC未改。
+    · 2.0.261 普通防御格挡耐力消耗改为 1/3：
+        用户要求「把防御消耗的耐力改成三分之一」并说明「just hit保持无消耗别改」。
+        普通防御/盾系防御每次格挡的原版耐力消耗保留1/3（150→50）；成功精防JUST_HIT
+        与冲刺步格挡仍完全无消耗；伤害/角度/斩味/Guard Up/硬直不改。ground在普通
+        contact路径即时按1/3缩放，若原版延后扣除则开24帧待处理窗口处理第一次下降；
+        原生state32普通防御顶部若带GUARD_FLAG也走此路径。日志 guard stamina cost 1/3。
+        保留2.0.260人车仅移速1.2×、2.0.259左垫步修复等全部旧内容。ABI(2,0,261)、
+        启动2.0.261；NRO 585,728 /
+        557c134722794ecfb1617a547a5d6a83b19fd5c79aab3a1d1bd3d5b600f5106f；ARC未改；
+        build/test/reloc PASS；--logs；未推GitHub/未建Release。
+    · 2.0.260 原版人车仅移速 1.2×、动画保持原速：
+        用户要求人车速度从 1.5 改 1.2，并强调「别动动画速度，只改移速」。旧
+        2.0.258/260 改播放速率会同时加速动画，现改为不写 PLAYER_MOTION_RATE /
+        MOTION_RATE；改为 hook main+0x954A68 位移更新，在调用原函数后只把角色 X/Z
+        的水平增量乘 1.2，Y 不缩放。范围仍只限原版人车 state16 action3/47 +
+        motion0x566，不改盾车/起手/转向/终结刺。日志 boost/restore 带
+        animation=unchanged；新增 human cart move-only speed hook ready。
+        保留 2.0.259 挥盾后左垫步修复及全部旧内容。ABI(2,0,260)、启动2.0.260；
+        NRO 581,632 / c0d49c83028304a351cb25760badd39f4d3c4acc60ea67384eb5c24d4925ee1c；
+        ARC未改；build/test/reloc PASS；--logs；未推 GitHub/未建 Release。
+    · 2.0.259 修复挥盾攻击后左垫步变自由态：
+        用户反馈人车下台阶腾空落地再按攻击打出挥盾攻击后，只有左垫步莫名自由态。平板
+        2.0.257 实时日志显示落地攻击后进入原版 action23/0x576（挥盾），按 B 时引擎
+        req=1/14 被旧逻辑按自由态转成 HOP_F move=30；2.0.259 新增 native_bash_recovery
+        （已落地、group16 action23、motion0x575/0x576），按相对方向 hop_direction，
+        左→HOP_L move31、右→32、前→30、后→34/33；左右后保持朝向，不再 free hop。
+        日志 native bash recovery hop；ABI(2,0,259)、启动2.0.259；NRO581,632 /
+        72fc57cd04bed3f44b8dba7f230344aa668f072ca10c1a9c6c7ba418b8de038a；ARC未改；
+        build/test/reloc PASS；--logs；未推 GitHub/未建 Release。
+    · 2.0.258 原版人车冲刺速度 1.5 倍：
+        用户要求「人车的冲刺速度变成1.5倍」。2.0.258 对人车 state16 action3/47 +
+        motion0x566 管理 PLAYER_MOTION_RATE(+0x14b0) 与 MOTION_RATE(+0x50c)，设为基础值×1.5，
+        在 charge_step(native_weapon前) 与 forge_onUpdate 调用；记录并恢复离开时基准，
+        原版自身改基础/槽位速率时采纳新基准再×1.5，避免贡献叠乘；不改 SHIELD_RUN 盾车、
+        0x565 起手、转向和终结刺。日志 human cart speed boost/baseline update/restore。
+        build/test/reloc PASS；ABI(2,0,258)、启动2.0.258；NRO 581,632 /
+        ca7d36a6567603e4297f60a2aa5d8cb87af51c34730fe1142cbb34ecbcc82809；ARC未改。
+    · 2.0.257 上台阶后的盾冲/盾撞接平地全部后续（对称设计）：
+        用户要求盾冲和盾撞都能像平地一样“接所有招”。2.0.257 把 X/A 专用缓冲改为物理 raw
+        read_input 全输入表，并在16:39 0x575/链结束时用临时 ground 上下文
+        （move=kind,count=0,actor=0）直接调用平地 follow_move；支持 X/A→BASH/LEAP或
+        MID/HIGH、B后跳、Y收刀、ZR防御、ZR+X再起手/普通MID(盾撞书)、ZR+A反击、
+        X+A/ZR+X+A人车/盾车/原版Dash及表内其它后续；引擎guard dash重复请求在有后续
+        缓冲时也统一延后。保留2.0.256全程采集/空中捕获/缓冲不过期/30帧链后宽限、
+        2.0.255走路清除窗口、2.0.254途中台阶原生guard advance。build/test/reloc PASS；
+        ABI(2,0,257)、启动2.0.257；NRO 581,632 /
+        6b62bf9f749a18f0909c569f8326e45b144dd0c683b33ffbb16421ba1e9742c9；ARC未改。
+    · 2.0.256 上台阶 guard advance 全过程接收攻击输入：
+        用户要求起手/攀爬/收招过程中都能按飞身跃入、挥盾、普攻，不要等到停车才响应。
+        2.0.255 只在16:39或链结束后采集，且缓冲TTL在链中递减；2.0.256 扩为整条
+        16:22/1:134/137/138/4:17/16:39/链结束，空中攀爬帧也先捕获、落地再执行；
+        链活动期间缓冲不递减，链后仍保留30帧；盾冲整条链 X→BASH/A→LEAP（16:39 内
+        X也缓冲），盾撞整条链 X→MID/A→HIGH（ZR+X→MID、ZR+A counter）；新增
+        `climb/step attack deferred by follow buffer` 拦截引擎抢跑，group1 也调用
+        follow_update。build/test/reloc PASS；ABI(2,0,256)、启动2.0.256；NRO 581,632 /
+        146c8326e217109a098ad5eece6a98c9c5eb3a146c59b917f98b367d01ace56e；ARC未改。
+    · 2.0.255 修上台阶连招窗口在普通走路时未清除：
+        2.0.254 实机日志（00:48:09 启动，1891行）无普通 MID/HIGH（action25/0x5d9/5da），
+        有3次 physical A（raw_pressed=0x100）触发的 follow LEAP；但代码里 group2:0 实际是
+        walk_action，2.0.254 把它当静止导致走路上台阶后90帧窗口仍可能保留。2.0.255 新增
+        native_guard_step_ground_idle：group1/2:0 且无摇杆、水平速度<2 才算静止，maintain
+        与 chain_ended 都改用它，开始走路立即清除 follow 窗口。build/test/reloc PASS；
+        ABI(2,0,255)、启动2.0.255；NRO 581,632 /
+        857ebbeae834c086e51640ca867cfbc2a5b926304b0b3d5c1e527a48ded6b94e；ARC未改。
+    · 2.0.254 盾冲/盾撞所有上台阶统一走原版 guard advance，并补上台阶后连招：
+        2.0.253 现状只对起步前已探到台阶的 guard dash/tackle 走原版，冲刺途中才遇台阶仍
+        走旧 1:137/138。2.0.254 在 update_ground 的 high step ahead 分支把 DASH_F/TACKLE
+        途中遇台阶也改为 native_guard_step_begin（16:22），失败才回退旧路径；guard step
+        全链路记录 follow_kind（盾冲/盾撞）；引擎 16:39 请求在 tackle 书转换前先识别，
+        盾撞上台阶后不再自动续一次盾撞；新增 follow 窗口：盾冲 A→LEAP、X→BASH（16:39内
+        交原版，链结束自定义），盾撞 X/A→普通 MID/HIGH（ZR+X 也按平地转 MID，ZR+A 留给
+        guard counter），输入缓冲30帧、链结束窗口90帧、离开静止/guard 即清除。保留2.0.253
+        的 raw X/A 拦截与2.0.252的16:39放行。build/test/reloc PASS；ABI(2,0,254)、
+        启动2.0.254；NRO 581,632 /
+        2079d62bc8c7d11004b1d7b4bbb469ba3caa02f2b0a32cf0ffd67028c2f66dd0；ARC未改。
+    · 2.0.253 修2.0.252遗漏的一次上台阶自动HIGH：
+       2.0.252 实时日志 L1318-L1327：16:87/0x569 恢复末引擎连续请求16/8，前9帧被
+       stale attack suppressed（raw_pressed=0）拦住；下一帧引擎回放 pressed=0x100，
+       旧条件按 input=HIGH 放行，trace 16:25/0x5da。2.0.253改为只认输入钩子的
+       raw_input_pressed 物理X/A边；无raw边一律return 0，有则记
+       climb/step attack allowed by fresh raw press。build/test/reloc PASS；
+       ABI(2,0,253)、启动2.0.253；NRO 581,632 /
+       f8eb3dc0a2807c01c28d2aaf6e8303b4e429ede3242911cb3578ceda7433f0dc；ARC未改。
+   · 2.0.252 修2.0.251上台阶中途定住：
+       2.0.251 拦截了1:134末尾引擎请求的16:39后续段，导致停在1:134收尾帧。
+       2.0.252：活动链的爬升阶段（1:134/137/138、4:17）放行引擎guard dash请求，
+       用native_action跑原版16:39/16:22后续；进入16:22/39或grace后仍抑制
+       无新键重复请求。保留2.0.251的raw_input_pressed、24帧grace、自动普攻/
+       松盾队列/链结束重复盾冲拦截。build/test/reloc PASS；ABI(2,0,252)、
+       启动2.0.252；NRO 581,632 /
+       2d035498792143919d0a673ad4b7772f60d3e84f419766f5650a42b8322de387；ARC未改。
+   · 2.0.251 上台阶后无操作自动出普攻/自动续盾冲修复：
+       2.0.250 实时日志（23:40 左右）：原版 guard advance 上台阶链正常
+       （16:22/0x575 -> 1:134/0x53c -> 16:39/0x575），但随后出现三类自动动作：
+       松盾时 guard release cancel input=2 -> 16:25/0x5da HIGH；16:87 攀爬恢复末
+       引擎在 held A 但 pressed=0 时请求 group16 MID/HIGH -> 16:25/0x5da；
+       上台阶后 1:134 再收 guard dash -> dash stamina cost move=4 -> 0x5dc。
+       2.0.251：输入层记录 raw_input_pressed；新增上台阶 24 帧 grace 与
+       native_guard_step_recent()；无新输入时拦截 climb/step 的 group16 MID/HIGH
+       请求、清 guard_queue 旧 follow 并跳过松盾追杀、忽略重复 guard dash 请求。
+       只拦残留/合成输入，重新按 X/A 或 ZR+X 仍正常。build/test/reloc PASS；
+       ABI(2,0,251)、启动2.0.251；NRO 581,632 /
+       2cc86ff2556e1aaddf5b47c694fa4dcc2e9885e6e12b9ecd0de3f0fc1d230359；ARC未改。
+   · 2.0.250 落地刺恢复期B修组合垫步；恢复段预输入ZR+X也走原版上台阶：
+      2.0.249 实时日志：原版guard advance handoff成功9次并进入1:134/0x53c，
+      但恢复段预输入的ZR+X经follow直接起旧DASH_F/TACKLE，绕过预判后走137/138；
+      落地刺B在F32后或0x570阶段被当自由态free hop（面向摇杆+HOP_F），aim也缺
+      仅空中保护。2.0.250：新增landing_thrust_recovery/native_evade_landing，
+      0x595/0x570恢复期B统一按当前朝向组合垫步（后/侧/前）；aim加
+      `if (motion == 0x595 || landed(actor)) return;`；新增共享
+      native_guard_step_begin()并接入follow_move(STEP/TACKLE仅前向)、
+      start_free_guard_dash、lance_movement(ZR+X)，640内台阶走原版16:22；
+      allowed加入1:134以让GUARD_FLAG覆盖真正原版上台阶链。build/test/reloc PASS；
+      ABI(2,0,250)、启动2.0.250；NRO 573,440 /
+      ae586d7d72d61e44c830e60bcb387672d8ac9b1e8a814989bc4b99fb7c9111d3；ARC未改。
+    · 2.0.249 攻击锁15°统一改20°：
+      用户要求「把我们改过的攻击锁15度的数值一起改成20度」。ground.inc 将
+      `TURN_15_DEGREES = 65536 / 24` 改为 `TURN_20_DEGREES = 65536 / 18`，并更新全部
+      引用/注释/测试（不再保留TURN_15）。涉及：普攻/垫步后MID/HIGH、普攻→普攻、
+      防御冲刺/盾冲→飞身跃入limit、盾冲→终结刺入口、流转第二段→终结刺入口。
+      不改盾冲持续转向速度、入口方向及CROSS等TURN_30路径。build/test/reloc PASS；
+      ABI(2,0,249)、启动2.0.249；NRO 573,440 /
+      5da4c870706d56e3008823524eb64ad1f7700037b4d2e7ca88997a621ce98585；ARC未改。
+      --logs开启，**未推GitHub/未建Release**，最新公开Release仍v2.0.234。
+   · 2.0.248 公会风格盾撞上台阶改用原版 guard advance（原生 motion0x13fd）并保持防御：
+      用户反馈公会风格盾撞上台阶动作与mod不同、要求用原版并检查防御。日志显示mod把
+      引擎16:22/39改成自定义DASH_F/TACKLE（motion0x5dc/0x5e4），公会风格下模组停用
+      则放行air组16:22并出现原生16:22→9/11；原版处理函数（0x1177a78/0x1179d38）播放
+      w03原生motion0x13fd。2.0.248新增probe_high_step_ahead_limit，前方640内真实
+      50..260台阶时在lance_action/guard起手不再改写成自定义动作而调用原版
+      native_action(16,22/39)，由原版地形链上台阶；平地仍自定义。新增native_guard_step_*
+      在动作22/39及后续4:17、1:137/138期间保持GUARD_FLAG（退出/切风格清除），全程
+      有防御且不改变原版角度/耐力/不可防御/Guard Up。build/test/reloc PASS；
+      ABI(2,0,248)、启动2.0.248；NRO 573,440 /
+      6fee18be49a5fe86ea1b44c0be0611de7bcae34ac359b9ccec6efce3e03b1ae5；ARC未改。
+      --logs开启，**未推GitHub/未建Release**，最新公开Release仍v2.0.234。
+   · 2.0.247 普通防御起手与整段松盾全程保持防御：
+      用户反馈普通防御起手/松盾无防御、风压咆哮没挡住。日志显示 build2.0.244 的
+      风压/咆哮命中都发生在 state32 action0（起手 motion0x505）或 action2（收盾
+      motion0x507/0x501），这些阶段缺少 GUARD_FLAG。2.0.247 新增
+      native_guard_enable_flag/native_guard_flag_maintain：本地长枪在 state32
+      action<=7 全阶段保持 GUARD_FLAG（forge_onUpdate、lance_guard、
+      lance_guard_angle 命中时调用），退出 state32 且非 ground 时清除；不改变
+      原版角度±140°、强度、耐力、不可防御、Guard Up 检查。新增 native guard
+      active、guard angle probe、guard reaction probe 诊断日志。build/test/reloc
+      PASS；ABI(2,0,247)、启动2.0.247；NRO 569,344 /
+      652af0622465fc24c6037846891e613b6b622261759a5b38bdb1de847a64ea7d；ARC未改。
+      --logs开启，**未推GitHub/未建Release**，最新公开Release仍v2.0.234。
+   · 2.0.245 读取绝对回避真实总帧数（bank6槽0x0c）：
+      用户反馈「读读总帧数」。2.0.245 ground.inc 按物理动作号高字节选动作库
+      `actor+0xf04+4*(motion>>8)`、低字节取槽位，校验 LMT 对象与魔数后读 header+8；
+      0x60c=bank6槽0x0c（co_6，79帧）。absolute_art_cancel_open 用真实总帧数的
+      一半：`(total+1)/2`（79帧→40帧），查不到时仍40帧保底。ABI(2,0,245)、启动
+      2.0.245；build/test/reloc PASS；NRO 569,344 /
+      c2e830004bff5d90383525f876d3d5ea4ba99ad1826cccb635301686a2ca89e8；
+      ARC未改。--logs开启，**未推GitHub/未建Release**，最新公开Release仍v2.0.234。
+   · 2.0.244 绝对回避接招取消窗口改为总时长一半/40帧保底：
+      用户反馈2.0.243「现在没bug了取消时机太晚了」。2.0.243实机日志
+      `absolute art -> draw attack ... frame=52.1 total=0 open=52`（另一次frame52.0），
+      实际52帧才开，total仍0。2.0.244（ground.inc）将 absolute_art_cancel_open 改为
+      `total > 2 ? total / 2 : 40`；保留2.0.243当前MOTION_BANK/held_stock/preview
+      总帧查询与普通格挡硬直锁，不回退26帧。ABI(2,0,244)、启动2.0.244；build/test/
+      reloc PASS（jump15，88写入，18个quest_input场景）；NRO 569,344 /
+      9c5f96aea3befcbd69336dc23a3690b407a173121a3dea163fc1b8b6c06c052b；ARC未改。
+      --logs开启，**未推GitHub/未建Release**，最新公开Release仍v2.0.234。
+   · 2.0.243 绝对回避接攻击/防御真正延后、普通格挡硬直期间禁止提前行动：
+      用户反馈「绝对回避接攻击和防御时机依然太早。非精准防御just hit之外的普通挡住
+      了攻击后可自由行动得太早」。2.0.243（ground.inc+style.c）：
+      ① 日志 `absolute art -> draw attack ... frame=26.1 total=0 open=26` 证实
+      native_motion_total 只查预览表（256动作）取不到原版绝对回避0x60c长度，
+      一直走26帧fallback。现按角色当前MOTION_BANK→held_stock→preview顺序查表；
+      fallback改52（78帧的2/3），查表成功则仍为实际长度2/3。动作/无敌/按键/派生不改。
+      ② 普通格挡 action5 反应进入时新增 guard_blockstun_actor/ttl(100帧，style每帧
+      递减，角色切换/重生清零)，直到action<=1才解除；锁存期间保持输入队列，禁止12帧
+      `guard block cancel` 和松ZR `guard release cancel` 立即取消，动作可操作后再按
+      原逻辑释放。JUST_HIT及举盾/收盾/guard walk(action7/2/6)取消不变。新增
+      `normal guard blockstun start` 日志。ABI(2,0,243)、启动2.0.243；build/test/reloc
+      PASS（jump15，88写入，18个quest_input场景）；NRO 569,344 /
+      912f9dc40c9b965ba4e5500c4f64a96cba8be63a0f3133fcab49c3bdac8ddce1；ARC未改。
+      --logs开启，**未推GitHub/未建Release**，最新公开Release仍v2.0.234。
+   · 2.0.242 禁止攻击命中为狩技充能：
+      用户要求「禁止攻击充能」。2.0.242（ground.inc+arts.inc）：原版命中加槽入口
+      main+0x2a2720 校验首两条指令后安装 Forge hook；仅本地曙光风格长枪
+      （actor==bound_actor && arts_style()）直接返回，其它走原trampoline。首次拦截记
+      native art attack charge blocked；安装结果记 native art attack charge disable
+      ready / could not attach。arts.inc 删除 art_charge_show 与 update_art_charge
+      的 visible>stored 吸收，残留可见增加被丢弃并写回隐藏槽/required；保留时间自动
+      充能、共享上限、切书、狩技清空。ABI(2,0,242)、启动2.0.242；build/test/reloc
+      PASS（jump15，88写入，18个quest_input场景）；NRO 569,344 /
+      3c3a227cf28cad82f10e67be9e780ee77a70d06bf3408dae40d5265e10fac020；ARC未改。
+      --logs开启，**未推GitHub/未建Release**，最新公开Release仍v2.0.234。
+   · 2.0.241 冲天突刺启动段锁定指令记录方向、不再一直转向：
+      用户反馈「冲天一直转向不对」。2.0.241（ground.inc）：SKY_START 启动段原来每帧
+      if(stick) target=input_direction; if(target != sky_to) sky_to=target; face(sky_to)，
+      可一直转。现删除每帧转向，保留 face(actor, sky_to) 防原版拉回；sky_to 在
+      begin_lance_art 锁定为指令方向。新增 art_uses_recorded_direction(id) 对
+      ART_SPIRAL/ART_SKYWARD 返回真：普通/切书缓冲激活用按下当帧 art_direction，
+      原版重复 art request 不覆盖已缓冲方向。新增 sky_lock_logged，启动段内杆方向不同
+      首次记录 skyward steering ignored；原 skyward aim steer 删除。SKY_UP/DOWN/LAND、
+      流转和终结刺限角等不改。ABI(2,0,241)、启动2.0.241；build/test/reloc PASS
+      （jump15，88写入，18个quest_input场景）；NRO 569,344 /
+      0efbd1972db683bd2ad6d44fcb7280e4f3bd3532003d054e317681ed0e7ce951；ARC未改。
+      --logs开启，**未推GitHub/未建Release**，最新公开Release仍v2.0.234。
+   · 2.0.240 流转终结刺方向限制为当前朝向±15°：
+      用户反馈「流转的终结刺可以自由方向这不对，锁十五度」。2.0.240（ground.inc）：
+      follow_move 的 SPIRAL_SECOND+INPUT_MID 分支原来启动 SPIRAL_FINISH 后直接
+      face(actor, heading)；heading 为指令记录方向，可任意转。现改为启动前取当前
+      HEADING，directed时 limited_direction(current, heading, TURN_15_DEGREES)，
+      启动成功后face限角结果，无杆保持当前朝向；超出记录
+      spiral finish entry turn limited 日志。流转第一段锁定/早晚拉拽/第二段不改。
+      ABI(2,0,240)、启动2.0.240；build/test/reloc PASS（jump15，88写入，18个
+      quest_input场景）；NRO 565,248 / 97c1767a2e2ade628586b4f1bf5197ff09556f2bdf1d8ba50edeb70b97d27f88；
+      ARC未改。--logs开启，**未推GitHub/未建Release**，最新公开Release仍v2.0.234。
+   · 2.0.239 流转突刺第一段锁定指令记录方向、不再一直转向：
+      用户反馈「流转释放的时候，可以一直转方向，这不好，接受指令的时候记了什么方向就用什么」。
+      2.0.239（ground.inc）：SPIRAL 第一段删除 frame<46 每帧
+      `ground.spiral_to = input_direction(actor)`；起手锁定指令方向，第一段 face 只用它。
+      缓冲/切书路径若当前槽为 ART_SPIRAL，激活改用按下当帧记录的 ground.art_direction，
+      不被等待期间的新摇杆覆盖；原版重复 art request 也不覆盖已缓冲流转方向。
+      早/晚拉拽窗口（80~86/100~124）保留，进入时一次记录所选方向。其它狩技不改。
+      新增日志 spiral aim locked / spiral steering ignored。ABI(2,0,239)、启动2.0.239；
+      build/test/reloc PASS（jump15，88写入，18个quest_input场景）；NRO 565,248 /
+      cad8fc2aaa6778dd195dd82613cb50e04d9c730210c7d9beeacba1badc023381；ARC未改。
+      --logs开启，**未推GitHub/未建Release**，最新公开Release仍v2.0.234。
+   · 2.0.238 空中/平地 ZR+X+A 落地先出原版人车、猫车后整本设置重应用：
+      用户实机 2.0.237 反馈「猫车之后出错了人车。书里的设置全部要处理不止狩技」，
+      并说明 BLUE 书狩技冲天、第三项搭配盾牌冲锋；「腾空按zr落地出了人车，我也记不清，
+      有可能是平地组合键出」。日志：猫车后 `16:41 motion0xf held=0x8960 pressed=0x8960`，
+      随后 `ZR+X+A queued state16 action41 motion0x59a landed1`，原版进入
+      `action47/motion0x566` 人车，插件只做了 `charge guard cancel`。稍后防御态
+      `input=8` 能正常启动盾牌冲锋。
+      2.0.238：当前书第三项为盾牌冲锋时，完整 ZR+X+A 新按下即记录
+      `charge_human_cart_chord_actor/ttl`（180帧），`charge_step` 在原版
+      action3/41/47(0x59a或0x566)/62 先行消费，face摇杆并 `begin_move(SHIELD_RUN,12)`，
+      在0x566前直接出盾牌冲锋；落在其它动作有10帧宽限后丢弃；第三项为突进时不记录。
+      猫车/重生新增 `sync_book_profile(actor,reason,reset_runtime)`，统一重应用
+      precise guard/shield tackle/shield charge 三项替换技和两格狩技，清掉旧生命
+      待切书/组合键缓冲/防御队列，并写原版 `record+4` 狩技槽；新增
+      `book settings applied ...` 日志。ABI(2,0,238)、启动2.0.238、module id
+      MHGU.Lance.P13.zrguard238；build/test/reloc PASS（jump15，88写入，18个
+      quest_input 场景）；NRO 565,248 / 7f54370722bf4c1bac4248b7cd32d8b54b7e9fc2d5cdb738ae9405b0a4e77505；
+      ARC未改。--logs开启，**未推GitHub/未建Release**，最新公开Release仍v2.0.234。
+   · 2.0.237 普攻/拔刀悬崖前瞻延伸到160、普攻按摇杆方向探测：
+      用户实机 2.0.236 反馈「在悬崖边普攻了，没触发腾空」「拔刀也要看」。日志：
+      普攻16:25/0x5d9 从 y1856.7 到 frame71 仅有 floor probe stepped up，没有悬崖
+      日志；拔刀16:11/0x582→0x569→0x501 也没有悬崖日志；稍后 HOP_F 出现
+      high cliff ahead -> action38 dir60479 drop1808.3 dist160 frame6，证明高崖要在
+      160 单位处才能探到。2.0.236 攻击只探32单位且普攻用被15°限制的朝向，漏掉。
+      2.0.237：高崖(>120)前瞻延长到160，低台阶(30~120)仍限32；普攻探测方向改为
+      ground.step_direction（起手捕获的摇杆方向），拔刀用自身瞄准HEADING；命中时
+      如需先face到探测方向再action38。新增 attack cliff probe（kind/move/action/
+      motion/heading/probe/stick/drop/dist/frame/y/accepted）与 attack cliff aim 日志。
+      落地guard等2.0.236内容保留。ABI(2,0,237)、启动2.0.237、module id
+      MHGU.Lance.P13.zrguard237；build/test/reloc PASS（jump15，88写入）；NRO
+      565,248 / b76b1510b4277012b79995e85b3c514e7e2f3a2bc32878cd606390561182107f；
+      ARC未改。--logs开启，**未推GitHub/未建Release**。
+   · 2.0.236 拔刀/普攻悬崖前瞻腾空、落地无新输入禁止自动地面刺：
+      用户反馈「悬崖边拔刀攻击还是普攻没触发腾空。悬崖腾空下去啥也没按落地后看到
+      地面刺击」。ground.inc 将 update_draw_attack_step_jump 扩展为
+      update_attack_cliff_jump：保留拔刀 16:11/motion0x582/0x569/0x501 的当前落差
+      (>30 或无近地支撑) action38 请求；新增普通 MID/HIGH、MID/HIGH_FROM_LEAP、
+      MID/HIGH_FROM_SWEEP 及 16:25/motion0x5d9/0x5da 的每帧检查；新增前方 32 单位、
+      落差>120 的悬崖前瞻（拔刀仅0x582攻击段、普攻帧<=48），命中清输入缓冲/地面、
+      设 physics2 并请求 action38。日志 draw/normal attack cliff ahead。
+      落地保护：cliff_jump_guard_actor/seen/grace/fresh_attack/age/landing_ttl；
+      action38 请求 arm，仅统计腾空后新 X/A 按下（arm 同帧旧按键沿跳过）；无新空中
+      攻击输入时落地后保留45帧，lance_action 对无新X/A的16组MID/HIGH请求返回0，
+      阻止原版补发MID被转成自动地面刺；新按X/A、空中刺16:86/0x596及盾/回避不变。
+      日志 cliff jump guard armed、cliff jump fresh attack input、cliff jump aerial
+      attack、cliff jump landed without aerial attack、cliff landing stale ground
+      attack suppressed、cliff landing guard expired。ABI(2,0,236)、启动2.0.236、
+      module id MHGU.Lance.P13.zrguard236；build/test/reloc PASS（jump15，88写入）；
+      NRO 565,248 / 0279f5367ba0b43768c287018e3f436f2ae26b92eea605e16af7e982dccfc786；
+      ARC未改。--logs开启，**未推GitHub/未建Release**。
+   · 2.0.235 冲刺步/精准格挡护耐、冲天任意接续调向、绝对回避派生延后：
+      用户反馈「冲刺步格挡住攻击应该不扣耐力才对」「just hit不应该扣格挡耐力」
+      「任何动作接冲天应该可控制方向」「绝对回避接攻击和防御的触发时机太早了」。
+      ground.inc新增GUARD_STAMINA_FREE_FRAMES=24与guard_stamina_actor/floor/ttl；
+      DASH_F..B格挡与JUST成功（GUARD_OPENING内转JUST_HIT）走
+      lance_guard_contact_without_stamina：contact前后STAMINA下降立即恢复，并记录
+      格挡前floor开24帧护耐窗口；style.c forge_onUpdate窗口内低于floor即补回，
+      覆盖原版contact返回后才扣的格挡耐力；起手160冲刺消耗不退回，普通举盾/力量
+      防御不变。日志successful guard keeps stamina、guard stamina protected。
+      冲天：ground.sky_to；begin_lance_art的SKY_START分支写方向并face，update_ground
+      在SKY_START每帧按摇杆更新并face，进入SKY_UP锁定；所有来源动作都走此路径。
+      日志skyward aim start/steer。绝对回避：新增absolute_art_cancel_open(total)，
+      旧(total+2)/3（约1/3）改为(total*2)/3（约2/3，最后1/3）并在draw/guard/
+      lance_action退出/lance_weapon四处统一使用，只推迟开放时机。
+      测试/哈希：ABI(2,0,235)、启动2.0.235、module id MHGU.Lance.P13.zrguard235；
+      build/test/reloc PASS（jump15，88写入）；NRO 561,152 /
+      fe85c441e5b25c99a3313d2dbc25c4a20c59e07ea4b4da144b607c1ef10994e4；ARC未改。
+      --logs开启，**未推GitHub/未建Release**；本地/平板待实机确认。
    · 2.0.234 修复猫车后蓝书启动原版绝对回避：
       用户报告「冲天书打出了一次绝对回避」并问是否与猫车有关。build2.0.233日志：
       L1319左右 one-second-revive 猫车（death timer clamped to60, cart wake skipped），
@@ -9505,10 +10922,10 @@ riseLance_unbound_edition.zip，顶层目录为 riseLance_unbound_edition/。
   · check_relocations.py PASS
 
 NRO：
-  大小 524288 字节
-  module id: MHGU.Lance.P13.zrguard234
-  onLoad: Forge 2.0.234，插件名「riseLance: Unbound Edition」
-  SHA-256: 85c51d93cf8150ef629af1bd46edf0c1ce040dbb7a72dba256ef30f1ac47d73a
+  大小 581632 字节
+  module id: MHGU.Lance.P13.zrguard253
+  onLoad: Forge 2.0.253，插件名「riseLance: Unbound Edition」
+  SHA-256: f8eb3dc0a2807c01c28d2aaf6e8303b4e429ede3242911cb3578ceda7433f0dc
 
 ARC（已加入九段疾替动作）：
   大小 3010402 字节

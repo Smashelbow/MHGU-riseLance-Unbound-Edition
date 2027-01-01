@@ -77,7 +77,10 @@ static unsigned art_charge_frames(unsigned id)
  * exposes only min(stored, required) through ART_POINTS, so switching books
  * can still hand a full gauge to a more expensive art without giving the
  * native hit-gain clamp an overcharged field.  Using an art clears the whole
- * slot. */
+ * slot.  2.0.242: the native hit-gain entry (main+0x2a2720) is hooked and
+ * disabled for the local Rise-style lance, and the visible-gain capture below
+ * is removed.  Attacks no longer fill the gauge; only our time-based fill
+ * changes the hidden gauge, and using an art still clears the whole slot. */
 static unsigned art_charge_cap(void)
 {
     static const uint8_t ids[] = {
@@ -101,16 +104,10 @@ static void art_charge_sync_actor(Word actor)
 
 static void art_charge_show(Word actor, unsigned slot, unsigned required)
 {
-    unsigned visible = FIELD(uint16_t, actor, ART_POINTS + 2*slot);
     unsigned stored = art_charge_stored[slot];
-    /* Native hit gain is allowed to fill the visible gauge.  Capture that
-     * increase before clamping it back to the current art's requirement. */
-    if (visible > stored) {
-        stored = visible;
-        unsigned cap = art_charge_cap();
-        if (stored > cap) stored = cap;
-        art_charge_stored[slot] = (uint16_t)stored;
-    }
+    /* 2.0.242: native attack charge is disabled.  Any visible increase is
+     * ignored; the hidden stored gauge is the only source of truth and is
+     * restored/clamped to the current art's requirement here. */
     FIELD(uint16_t, actor, ART_POINTS + 2*slot) =
         stored < required ? stored : required;
 }
@@ -272,7 +269,8 @@ static void choose_book_art(unsigned book, unsigned slot, unsigned choice)
     picks[slot & 1u] = (uint8_t)next;
     arts_dirty = true;
     save_art_picks();
-    if ((book & 1u) == active_book && bound_actor) sync_art_slots(bound_actor);
+    if ((book & 1u) == active_book && bound_actor)
+        sync_book_profile(bound_actor, "art choice", false);
 }
 
 static void update_art_charge(Word actor)
@@ -296,7 +294,7 @@ static void update_art_charge(Word actor)
         if (slots_dirty) {
             forge_log(1, "[rise-lance] native art slots resynced to current book: book=%s slot0=%u slot1=%u",
                 active_book ? "BLUE" : "RED", equipped_art(0), equipped_art(1));
-            sync_art_slots(actor);
+            sync_book_profile(actor, "native art slots reset", true);
         }
     }
 
@@ -307,10 +305,9 @@ static void update_art_charge(Word actor)
         unsigned offset = ART_POINTS + 2 * slot;
         unsigned visible = FIELD(uint16_t, actor, offset);
         unsigned stored = art_charge_stored[slot];
-        if (visible > stored) {
-            stored = visible;
-            if (stored > cap) stored = cap;
-        }
+        /* 2.0.242: do not absorb native visible increases here.  The hit-gain
+         * routine is disabled for this local lance; any remaining increase is
+         * overwritten by the time-based stored value below. */
         if (cost && visible == 0 && stored > 0) {
             /* An art was used outside begin_lance_art (for example ukemi-c's
              * forced Absolute Evasion); the engine cleared the visible slot. */
@@ -406,7 +403,8 @@ static void art_menu_begin(bool write)
 
 static void art_menu_end(void)
 {
-    if (arts_dirty && bound_actor && arts_menu) sync_art_slots(bound_actor);
+    if (arts_dirty && bound_actor && arts_menu)
+        sync_book_profile(bound_actor, "art menu", false);
     arts_menu = arts_write = false;
     save_art_picks();
 }

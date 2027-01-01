@@ -195,6 +195,11 @@ static void refresh_list(Word box, bool restore)
     call(0x548e24, box, 0, 0, 0);
 }
 
+/* 2.0.238: one entry point for the whole active book (guard mode, tackle mode,
+ * charge mode, both hunter arts and their native slots), used after a cart,
+ * actor rebind, native record rewrite or book switch. */
+static void sync_book_profile(Word actor, const char *reason, bool reset_runtime);
+
 #include "arts.inc"
 
 static const char *settings_heading(unsigned book)
@@ -599,6 +604,48 @@ static bool load_preview(void)
 #include "ground.inc"
 #include "weapon_mount.inc"
 
+static void sync_book_profile(Word actor, const char *reason, bool reset_runtime)
+{
+    if (!actor) return;
+    active_book &= 1u;
+    /* The three switch skills live in this mod's read_input/guard/charge code
+     * and are read from the active book on every frame.  A cart can leave
+     * per-life input buffers, pending book-switch requests and charge-chord
+     * state from the previous life, so clear those when the profile is
+     * reapplied.  The two hunter arts also have native record slots; those
+     * are rewritten by sync_art_slots immediately below. */
+    if (reset_runtime) {
+        book_switch_pending = false;
+        book_switch_age = 0;
+        guard_chord_pending = 0;
+        guard_chord_grace = 0;
+        guard_queue_actor = 0;
+        guard_queue_input = WAIT;
+        guard_return_actor = 0;
+        guard_return_ttl = 0;
+        guard_blockstun_actor = 0;
+        guard_blockstun_ttl = 0;
+        charge_chord_actor = 0;
+        charge_chord_ttl = 0;
+        charge_human_cart_chord_actor = 0;
+        charge_human_cart_chord_ttl = 0;
+        charge_human_cart_chord_landed = 0;
+        charge_landing_buffer = 0;
+        charge_landing_ttl = 0;
+        clear_just_combo();
+    }
+    if (arts_ready) sync_art_slots(actor);
+    Word record = FIELD(Word, actor, EQUIP_RECORD);
+    unsigned raw0 = record ? FIELD(uint16_t, record + 4, 0) : 0;
+    unsigned raw1 = record ? FIELD(uint16_t, record + 4, 2) : 0;
+    forge_log(1, "[rise-lance] book settings applied (%s): book=%s guard=%s tackle=%s charge=%s art0=%u art1=%u raw0=%u raw1=%u",
+        reason, active_book ? "BLUE" : "RED",
+        book_precise_guard[active_book] ? "precise" : "normal",
+        book_shield_tackle[active_book] ? "shield_tackle" : "guard_dash",
+        book_shield_charge[active_book] ? "shield_charge" : "dash",
+        equipped_art(0), equipped_art(1), raw0, raw1);
+}
+
 static void update_motion_bank(void)
 {
     Word manager = FIELD(Word, base, PLAYER_MANAGER);
@@ -613,6 +660,7 @@ static void update_motion_bank(void)
     if (held_stock && (actor != bound_actor || bank != preview || !wants_preview)) {
         if (ground_active(actor)) clear_ground(actor);
         else ground.actor = 0;
+        native_guard_step_cancel();
         walking_actor = dash_air_actor = 0;
         if (actor == bound_actor) {
             if (anchor_buff_actor == actor) {
@@ -640,8 +688,8 @@ static void update_motion_bank(void)
         current_art_ids[0] = current_art_ids[1] = 0;
         FIELD(uint16_t, actor, ART_REQUIRED + 4) = 0;
         FIELD(uint16_t, actor, ART_POINTS + 4) = 0;
-        sync_art_slots(actor);
     }
+    sync_book_profile(actor, "actor bind", true);
     forge_log(1, "[rise-lance] loaded the ground motion preview");
 }
 
@@ -649,7 +697,7 @@ EXPORT void forge_onLoad(PluginInitParam *params)
 {
     params->major = 2;
     params->minor = 0;
-    params->patch = 234;
+    params->patch = 265;
 const char plugin_name[] = "riseLance: Unbound Edition";
     for (unsigned i = 0; i < sizeof(plugin_name); ++i) params->name[i] = plugin_name[i];
 }
@@ -657,7 +705,7 @@ const char plugin_name[] = "riseLance: Unbound Edition";
 EXPORT void forge_onInit(void)
 {
     base = forge_mem_getMainTextAddr();
-        forge_log(1, "[rise-lance] riseLance Unbound build 2.0.234 loaded: base=0x%08x", base);
+    forge_log(1, "[rise-lance] riseLance Unbound build 2.0.265 loaded: base=0x%08x", base);
 }
 
 static void install(void)
@@ -759,10 +807,45 @@ EXPORT void forge_onUpdate(float dt)
         attempted = true;
         install();
     }
-    if (installed && ground_ready) {
-        if (bound_actor && ground.stamina_hold_live) hold_move_stamina(bound_actor);
+      if (installed && ground_ready) {
+          if (guard_stamina_actor) {
+              if (guard_stamina_ttl) {
+                  float guard_stamina_now = FIELD(float, guard_stamina_actor, STAMINA);
+                  if (guard_stamina_now < guard_stamina_floor) {
+                      FIELD(float, guard_stamina_actor, STAMINA) = guard_stamina_floor;
+                      forge_log(1, "[rise-lance] guard stamina protected: current=%.1f floor=%.1f ttl=%u",
+                          (double)guard_stamina_now, (double)guard_stamina_floor,
+                          (unsigned)guard_stamina_ttl);
+                  }
+                  if (--guard_stamina_ttl == 0) guard_stamina_actor = 0;
+              } else {
+                  guard_stamina_actor = 0;
+              }
+          }
+          if (guard_cost_actor) {
+              if (guard_cost_ttl) {
+                  float guard_cost_now = FIELD(float, guard_cost_actor, STAMINA);
+                  if (guard_cost_now < guard_cost_last) {
+                      float guard_cost_spent = guard_cost_last - guard_cost_now;
+                      FIELD(float, guard_cost_actor, STAMINA) =
+                          guard_cost_last - guard_cost_spent / 3.f;
+                      forge_log(1, "[rise-lance] guard stamina cost 1/3: spent=%.1f now=%.1f",
+                          (double)guard_cost_spent,
+                          (double)FIELD(float, guard_cost_actor, STAMINA));
+                      guard_cost_actor = 0;
+                      guard_cost_ttl = 0;
+                  } else {
+                      guard_cost_last = guard_cost_now;
+                      if (--guard_cost_ttl == 0) guard_cost_actor = 0;
+                  }
+              } else {
+                  guard_cost_actor = 0;
+              }
+          }
+          if (bound_actor && ground.stamina_hold_live) hold_move_stamina(bound_actor);
         if (bound_actor && ground.dash_recovery_live) halve_dash_recovery(bound_actor);
         if (bound_actor) record_field_snapshot(bound_actor);
+        native_guard_flag_maintain(bound_actor);
         if (guard_return_actor) {
             Word return_actor = guard_return_actor;
             unsigned return_group = FIELD(uint16_t, return_actor, ACTION_GROUP);
@@ -782,6 +865,8 @@ EXPORT void forge_onUpdate(float dt)
         }
         if (terrain_climb_ttl && --terrain_climb_ttl == 0) terrain_climb_actor = 0;
         if (sheathed_guard_ttl && --sheathed_guard_ttl == 0) sheathed_guard_actor = 0;
+        if (guard_blockstun_ttl && --guard_blockstun_ttl == 0)
+            guard_blockstun_actor = 0;
         if (charge_jump_mute_sound_ttl && --charge_jump_mute_sound_ttl == 0)
             charge_jump_mute_sound_actor = 0;
         static Word field_trace_actor;
@@ -859,7 +944,9 @@ EXPORT void forge_onUpdate(float dt)
         update_lance_feedback(bound_actor);
         update_absolute_art_draw(bound_actor);
         update_absolute_art_guard(bound_actor);
-        update_draw_attack_step_jump(bound_actor);
+        update_attack_cliff_jump(bound_actor);
+        update_charge_human_cart(bound_actor);
+        human_cart_speed_update(bound_actor);
         update_backstep_air(bound_actor);
         swap_veil_update(dt);
         swap_extra_update(dt);
