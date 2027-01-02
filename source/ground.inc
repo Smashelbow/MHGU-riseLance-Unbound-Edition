@@ -298,10 +298,11 @@ static const struct Motion ground_motions[] = {
      * hit window; the hit window (36..62) and the real second lunge are the
      * 36..56 surge.  Starting at frame 0 made that intro look like the
      * second thrust happened twice, with the first one dealing no damage.
-     * Start at 28 so only the real second lunge plays.  guard_end 58 covers
-     * the 30 played frames 28..57 (startup guard includes the hit window's
-     * opening). */
-    [SPIRAL_SECOND]   = {POSE(SPIRAL_SECOND,   86, 30, 58), {{SPIRAL_SECOND_LUNGE, 62, 8, 80, 100}}},
+     * Start at 28 so only the real second lunge plays.
+     * 2.0.287: the second thrust has no guard in Rise.  guard_end 0 keeps
+     * it on the plain ground-action carrier with no GUARD_FLAG and no
+     * contact guard; only SPIRAL's first thrust keeps its startup guard. */
+    [SPIRAL_SECOND]   = {POSE(SPIRAL_SECOND,   86, 30,  0), {{SPIRAL_SECOND_LUNGE, 62, 8, 80, 100}}},
     [SPIRAL_FINISH]   = {POSE(LEAP,           52, 30,  0), {{26, 48, 1, 90, 100}}},
     [SKY_START]       = {POSE(SKY_START,       40,  0,  0)},
     [SKY_UP]          = {POSE(SKY_UP,          20,  0,  0), {{4, 20, 4, 40, 100}}},
@@ -4550,8 +4551,7 @@ static void update_ground(Word actor)
             uint16_t to = ground.spiral_to;
             /* 2.0.265: play only the real second lunge (raw frames 28..170),
              * not the no-hit 0..26 intro that looked like another second
-             * thrust.  guard_end 58 gives its first 30 played frames the
-             * art's startup guard. */
+             * thrust.  2.0.287: the second thrust has no startup guard. */
             if (begin_move_at(actor, SPIRAL_SECOND, 1, 12, 28.f)) face(actor, to);
             else finish_move(actor, 1, 0);
         }
@@ -8583,10 +8583,11 @@ static Word lance_contact(Word actor, Word kind, Word hit, Word damage)
         ground.turn_target = direction;
         return result;
     }
-    /* 2.0.264: the second thrust has the same startup guard point as the
-     * first.  A block during either art guard gives the art buff and keeps
-     * the move running, just like the first thrust. */
-    if ((move == SPIRAL || move == SPIRAL_SECOND) &&
+    /* 2.0.264 added the same startup guard to the second thrust; 2.0.287
+     * removed it because Rise only guards on Spiral Thrust's first thrust.
+     * A block during the first thrust still gives the art buff and keeps
+     * the move running. */
+    if (move == SPIRAL &&
         FIELD(float, actor, MOTION_FRAME) < ground_motions[move].guard_end) {
         if (kind) return lance_guard_contact(actor, kind, hit, damage);
         Word result = lance_guard_contact(actor, 0, hit, damage);

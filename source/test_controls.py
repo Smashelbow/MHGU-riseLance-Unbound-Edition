@@ -297,7 +297,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 286), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 287), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -1216,11 +1216,12 @@ def main() -> int:
     assert "art_charge_stored[slot] = 0;" in ground
     assert "FIELD(uint16_t, actor, ART_POINTS + 2*slot) = 0;" in ground
     assert "POSE(SPIRAL,         113, 30, 30)" in ground
-    assert "POSE(SPIRAL_SECOND,   86, 30, 58)" in ground
+    assert "POSE(SPIRAL_SECOND,   86, 30,  0)" in ground
+    assert "POSE(SPIRAL_SECOND,   86, 30, 58)" not in ground
     assert "{{SPIRAL_SECOND_LUNGE, 62, 8, 80, 100}}" in ground
     assert "POSE(SPIRAL_SECOND,   86, 30, 30)" not in ground
-    assert "POSE(SPIRAL_SECOND,   86, 30,  0)" not in ground
-    assert "if ((move == SPIRAL || move == SPIRAL_SECOND) &&" in ground
+    assert "if ((move == SPIRAL || move == SPIRAL_SECOND) &&" not in ground
+    assert "if (move == SPIRAL &&\n        FIELD(float, actor, MOTION_FRAME) < ground_motions[move].guard_end) {" in ground
     assert "FIELD(float, actor, MOTION_FRAME) < ground_motions[move].guard_end)" in ground
     assert "POSE(LEAP,           52, 30,  0)" in ground
     assert "POSE(SKY_START,       40,  0,  0)" in ground
@@ -1470,7 +1471,7 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.286 loaded" in style
+    assert "riseLance Unbound build 2.0.287 loaded" in style
     assert "hit_damage_probe_update();" in style
     assert "native_guard_flag_maintain(bound_actor);" in style
     assert "static void native_guard_enable_flag(Word actor)" in ground
