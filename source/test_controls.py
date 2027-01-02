@@ -297,7 +297,7 @@ def test_on_load() -> None:
     raw = bytes(mu.mem_read(params, 70))
     major, minor, patch = struct.unpack_from("<HHH", raw)
     name = raw[6:70].split(b"\0", 1)[0].decode("utf-8")
-    assert (major, minor, patch) == (2, 0, 265), (major, minor, patch)
+    assert (major, minor, patch) == (2, 0, 286), (major, minor, patch)
     assert name == "riseLance: Unbound Edition", name
     print(f"PASS forge_onLoad: ABI {major}.{minor}.{patch}, name={name}")
 
@@ -736,11 +736,43 @@ def main() -> int:
     assert "static void charge_air_hit_begin(Word actor)" in ground
     assert "static void charge_air_hit_close(Word actor)" in ground
     assert "static void charge_air_hit_refresh(Word actor)" in ground
-    assert "AERIAL_DASH_POWER = 11, AERIAL_DASH_HIT_STOP = 4," in ground
-    assert "unsigned power = (4 * AERIAL_DASH_POWER + 4) / 5;" in ground
-    assert "call(0x2b7240, actor, 0, 8, 0);" in ground
+    assert "GROUND_CART_MV = 16, GROUND_FINISHER_MV = 50," in ground
+    assert "AERIAL_DASH_MV = GROUND_CART_MV, AERIAL_FINISHER_MV = GROUND_FINISHER_MV," in ground
+    assert "AERIAL_DASH_HIT_STOP = 4," in ground
+    assert "AERIAL_DASH_POWER" not in ground
+    assert "ground_finisher_mv" not in ground
+    assert "charge_air_hit_power" not in ground
+    assert "unsigned power = AERIAL_DASH_MV;" in ground
+    assert "FIELD(uint16_t, actor, HIT_MV) = AERIAL_DASH_MV;" in ground
+    assert "FIELD(uint16_t, actor, HIT_MV) = AERIAL_FINISHER_MV;" in ground
+    assert "aerial finisher MV override: action=86 motion=0x%x mv=%u art=%u ground_finisher=%u" in ground
+    assert "ground cart contact MV: %u" in ground
+    assert "ground finisher contact MV: %u" in ground
+    assert "aerial finisher contact MV: %u target=%u" in ground
+    assert "if (ground_active(actor) && ground.move == CHARGE) {" in ground
+    assert "art blocked during human cart: slot=%u id=%u state=%u action=%u motion=0x%x" in ground
+    assert "call(0x2b7240, actor, 0, 8, 0);" not in ground
+    assert "call(0x2b7240, actor, 0, 7, 5);" in ground
+    assert "if (motion == 0x596 || motion == 0x595) {" in ground
+    assert "static Word lance_hit_init(Word actor, Word mode, Word row, Word extra)" in ground
+    assert "static Call native_hit_init;" in ground
+    assert "aerial finisher hit init: row=%u motion=0x%x mv=%u art=%u target_mv=%u" in ground
+    assert "hit damage: group=%u action=%u motion=0x%x mv=%u hit_id=%u target=0x%x hp_before=%d hp_after=%d delta=%d frames=%u" in ground
+    assert "FIELD(uint16_t, hit_actor, HIT_ART) = AERIAL_FINISHER_MV;" in ground
+    assert "FIELD(uint16_t, actor, HIT_ART) = AERIAL_FINISHER_MV;" in ground
+    assert "base + 0x2b7240" in ground
+    assert "hit apply: group=%u action=%u motion=0x%x mv=%u enable=%u hit_id=%u target=0x%x hp=%d hit_target=0x%x" in ground
+    assert "hit result: group=%u action=%u motion=0x%x mv=%u art=%u kind=%u enable=%u hit_id=%u target=0x%x result=%u hp_before=%d hp_after=%d delta=%d hit_target_after=0x%x" in ground
+    assert "int hp_after = FIELD(int32_t, target, 0x17b0);" in ground
+    assert "Word hit_actor = work == bound_actor + ATTACK_WORK ? bound_actor : 0;" in ground
     assert "charge jump aerial dash hit start: action=%u motion=0x%x frame=%.1f power=%u hit_id=%u" in ground
-    assert "charge jump aerial dash hit end: action=%u motion=0x%x frame=%.1f landed=%u" in ground
+    assert "charge jump aerial dash rearm start: timer=%.3f rate=0.600 hit_id=%u" in ground
+    assert "charge jump aerial dash rearm: frame=%.1f timer=%.3f rate=0.600 hit_id=%u" in ground
+    assert "charge_air_rearm_timer -= 0.6f * dt;" in ground
+    assert "call(0x2b7240, actor, 0, 7, 5);" in ground
+    assert "ground cart hit reset: row=%u extra=%u motion=0x%x frame=%.1f" in ground
+    assert "FloatQuery2 query = (FloatQuery2)(uintptr_t)(base + 0x282870);" in ground
+    assert "charge jump aerial dash hit end: action=%u motion=0x%x frame=%.1f landed=%u hit_id=%u target=0x%x enable=%u" in ground
     assert "FIELD(float, actor, HIT_TIME) = 120.f;" in ground
     assert "bool air_dash = motion == 0x598 &&" in ground
     assert "FIELD(uint8_t, actor, PHYSICS_MODE) == 2 && !landed(actor) &&" in ground
@@ -763,6 +795,10 @@ def main() -> int:
     assert "} else if (native_bash_recovery) {" in ground
     assert "native bash recovery hop: stick=%u heading=%u move=%u" in ground
     assert "if (move == HOP_F) face(actor, target);" in ground
+    assert "} else if (native_draw_attack_recovery) {" in ground
+    assert "draw attack recovery hop: stick=%u heading=%u move=%u" in ground
+    assert "native_request_group == 16 && native_request_action == 11 &&" in ground
+    assert "native_current_motion == 0x60c);" in ground
     assert "if (charge_jump_follow != INPUT_TACKLE &&" not in ground
     assert "charge_jump_landing_follow(actor, charge_jump_follow," in ground
     assert "LAND_THRUST_FOLLOW_FRAME = 32," in ground
@@ -1007,13 +1043,28 @@ def main() -> int:
     assert "charge finish human cart guard path blocked: input=%u action=%u" in ground
     assert "static bool follow_attack_input(enum Input input)" in ground
     assert "if (follow_attack_input(input)) {" in ground
+    assert "static bool charge_finish_follow_input(enum Input input)" in ground
+    assert "return follow_attack_input(input) || input == INPUT_GUARD;" in ground
+    assert ground.count("charge_finish_follow_input(input)") == 2
+    assert "case INPUT_HIGH: case INPUT_MID: case INPUT_COUNTER: case INPUT_STEP:" in ground
     assert "case INPUT_TACKLE: case INPUT_GUARD_POKE: case INPUT_EVADE: case INPUT_SWEEP:" in ground
+    assert "case INPUT_DASH: case INPUT_SHIELD_RUN:" in ground
+    assert "static bool charge_finish_art(Word actor, bool recovery)" in ground
+    assert "if (menu_owns_input() || book_switch_pending) return false;" in ground
+    assert "if (!(FIELD(uint16_t, actor, BUTTONS_HELD) & HUNTER_ZL)) return false;" in ground
+    assert "unsigned slot = pressed_art(actor);" in ground
+    assert "charge finish art start: phase=%s state=%u action=%u motion=0x%x frame=%.1f slot=%u id=%u" in ground
+    assert "charge finish art not started: phase=%s state=%u action=%u motion=0x%x frame=%.1f slot=%u id=%u" in ground
+    assert "charge_finish_art(actor, false)" in ground
+    assert "charge_finish_art(actor, true)" in ground
     assert "2.0.62 custom extension (MHGU does not allow this)" in ground
     assert "static bool charge_finish_main(Word actor);" in ground
     assert "static bool charge_finish_recovery(Word actor);" in ground
     assert "bool finisher_follow = false;" in ground
     assert "if (finisher_frame < (float)CHARGE_FINISH_FOLLOW_FRAME) return false;" in ground
+    assert "} else if (charge_finish_recovery(actor)) {" in ground
     assert "charge finish swap follow: state=%u action=%u motion=0x%x frame=%.1f" in ground
+    assert "if (arts_ready && group == 16 && (param & 0x40)) {" in ground
     assert "if (move == TURN_END) return false;" not in ground
     assert "2.0.64 custom extension (MHGU does not allow this)" in ground
     assert "aerial finisher human cart follow: move=%u frame=%.1f input=%u" in ground
@@ -1101,9 +1152,24 @@ def main() -> int:
     assert "power_pivot_elapsed += FIELD(float, actor, 28);" in ground
     assert "power_pivot_actor = actor;" in ground
     assert "static bool is_windproof_tremorproof_art(enum Move move)" in ground
+    assert "static bool is_art_armor_move(enum Move move)" not in ground
+    assert ground.count("if (move >= SKY_START && move <= SKY_LAND) return true;") == 1
+    assert ground.count("if (move >= PULL_LEFT && move <= PULL_LATE_BACK) return true;") == 1
     assert "if (move >= SKY_START && move <= SKY_LAND) return true;" in ground
     assert "if (move == SPIRAL || move == SPIRAL_SECOND || move == SPIRAL_FINISH)" in ground
     assert "if (move >= PULL_LEFT && move <= PULL_LATE_BACK) return true;" in ground
+    assert "move == CHARGE || move == SWEEP || is_art_armor_move(move)" not in ground
+    assert "if (is_art_armor_move(move))" not in ground
+    assert "if (move == CHARGE || move == SWEEP) FIELD(Word, actor, ACTION_FLAGS) |= ARMOR_FLAG;" in ground
+    assert "bool guarding = motion->guard_end == 255 || frame < motion->guard_end;" in ground
+    assert "art fire/stomp immunity: move=%u blocked group=0x%x action=0x%x physics=%u" not in ground
+    assert "group == 0x40u && (action == 0x21u || action == 0x24u) &&" not in ground
+    assert "group 0x40 act 0x21/0x24 is a generic ground launch" in ground
+    assert "art fire-source immunity: move=%u blocked group=0x%x action=0x%x n3214=0x%x n3216=0x%x" in ground
+    assert "FIELD(uint16_t, actor, 0x3214) == 0x50u &&" in ground
+    assert "FIELD(uint8_t, actor, 0x3216) == 0x1u) {" in ground
+    assert "if (is_full_guard_art(move) ||" not in ground
+    assert "art full guard contact: move=%u kind=%u frame=%.1f" not in ground
     assert "static bool is_wind_or_tremor_reaction(unsigned group, unsigned action)" in ground
     assert "case 0x02: case 0x03:" in ground
     assert "case 0x10: case 0x11: case 0x12:" in ground
@@ -1270,12 +1336,19 @@ def main() -> int:
     assert "2.0.235: Skyward Thrust was the one ported art that ignored the" in ground
     assert "uint16_t spiral_to, sky_to;" in ground
     assert "bool spiral_lock_logged;" in ground
+    assert "bool spiral_dir_armed;" not in ground
     assert "ground.spiral_lock_logged = false;" in ground
+    assert "ground.spiral_dir_armed = !stick(actor);" not in ground
     assert "bool sky_lock_logged;" in ground
     assert "ground.sky_lock_logged = false;" in ground
     assert "spiral aim locked: direction=%u heading=%u stick=%u" in ground
     assert "ground.spiral_to = input_direction(actor);" not in ground
     assert "spiral steering ignored: locked=%u stick=%u frame=%.1f" in ground
+    assert "if ((early || late) && !menu && stick(actor)) {" not in ground
+    assert "if ((early || late) && !forge_graphics_isMenuOpen() && stick(actor)) {" in ground
+    assert "if (!(early && dir == DASH_F)) {" in ground
+    assert "Keep holding forward and it will be accepted in the late window" in ground
+    assert "if (early && dir == DASH_F) {" not in ground
     assert "static bool art_uses_recorded_direction(unsigned id)" in ground
     assert "return id == ART_SPIRAL || id == ART_SKYWARD;" in ground
     assert "if (!art_uses_recorded_direction(equipped_art(art_slot)) && stick(actor))" in ground
@@ -1284,7 +1357,7 @@ def main() -> int:
            "                        art_uses_recorded_direction(equipped_art(ground.art_slot));" in ground
     assert "ground.sky_to = direction;" in ground
     assert "if (move == SPIRAL_SECOND && input == INPUT_MID) {" in ground
-    assert ground.count("if (begin_move_at(actor, SPIRAL_SECOND, 1, 12, 28.f)) face(actor, to);") == 2
+    assert ground.count("if (begin_move_at(actor, SPIRAL_SECOND, 1, 12, 28.f)) face(actor, to);") == 1
     assert "advance_move(actor, SPIRAL_SECOND, 1);" not in ground
     assert "if (begin_move_at(actor, SPIRAL_SECOND, 1, 12, 0.f)) face(actor, to);" not in ground
     assert "late ? 28.f : 27.f" not in ground
@@ -1397,7 +1470,8 @@ def main() -> int:
     assert "frame >= 76.f && directed" in ground
     assert "is_swap_slot(slot)" in (ROOT / "weapon_mount.inc").read_text(encoding="utf-8")
     style = (ROOT / "style.c").read_text(encoding="utf-8")
-    assert "riseLance Unbound build 2.0.265 loaded" in style
+    assert "riseLance Unbound build 2.0.286 loaded" in style
+    assert "hit_damage_probe_update();" in style
     assert "native_guard_flag_maintain(bound_actor);" in style
     assert "static void native_guard_enable_flag(Word actor)" in ground
     assert "static void native_guard_flag_maintain(Word actor)" in ground
@@ -1835,13 +1909,15 @@ def main() -> int:
     assert "motion == 0x596 && FIELD(float, actor, MOTION_FRAME) >= 14.f" in ground
     assert "ground.direction = charge_jump_follow_direction;" not in ground
     assert "ground.directed = charge_jump_follow_directed;" not in ground
-    assert "GUARD_DASH_PREINPUT_FRAME = 14, HOP_PREINPUT_FRAME = 8," in ground
+    assert "GUARD_DASH_PREINPUT_FRAME = 14, HOP_PREINPUT_FRAME = 12," in ground
+    assert "HOP_SIDE_PREINPUT_FRAME = 8," in ground
+    assert "static unsigned hop_preinput_frame(enum Move move)" in ground
     assert "POSE(DASH_F,         35, 35 - GUARD_DASH_PREINPUT_FRAME, 80)" in ground
     assert "POSE(DASH_L,         36, 36 - GUARD_DASH_PREINPUT_FRAME, 80)" in ground
     assert "POSE(HOP_F,           34, 34 - HOP_PREINPUT_FRAME,  0)" in ground
     assert "if (move == HOP_F && input == INPUT_STEP) {" in ground
     assert "HOP_F's ordinary follow-ups use F34" in ground
-    assert "prior = 38 - HOP_PREINPUT_FRAME;" in ground
+    assert "prior = 38 - hop_preinput_frame(move);" in ground
     assert "normal attacks after a hop are separately earlier" in ground
     assert "if (is_hop(move) && (input == INPUT_MID || input == INPUT_HIGH)) {" in ground
     assert "HOP_ATTACK_CANCEL_EARLY = 8," in ground
@@ -1849,8 +1925,13 @@ def main() -> int:
     assert "start -= (unsigned)HOP_ATTACK_CANCEL_EARLY;" in ground
     assert "if (start > 4) start -= 4;" not in ground
     assert "HOP_CHAIN_CANCEL_EARLY = 4," in ground
+    assert "BACKSTEP_CHAIN_PREINPUT_FRAME" not in ground
+    assert "hop follow buffered: move=%u frame=%.1f input=%u open=%u follow=%u" in ground
+    assert "hop follow ignored (early): move=%u frame=%.1f input=%u open=%u follow=%u" in ground
+    assert "hop follow execute: move=%u input=%u frame=%.1f next=%u" in ground
     assert "HOP_STEP_CLIMB_ARM_FRAME = 10," in ground
-    assert "if (is_hop(move) && input == INPUT_EVADE) {" in ground
+    assert "if (is_hop(move) && input == INPUT_EVADE) {" not in ground
+    assert "if (is_hop(move) && !is_backstep_hop(move) && input == INPUT_EVADE) {" in ground
     assert "start -= (unsigned)HOP_CHAIN_CANCEL_EARLY;" in ground
     assert "prior = prior > (unsigned)HOP_CHAIN_CANCEL_EARLY ?" in ground
     assert "bool mid_bridge = move == MID_FROM_LEAP || move == MID_FROM_SWEEP;" in ground
@@ -1865,7 +1946,7 @@ def main() -> int:
     assert "2.0.174: keep the same stick capture for a hop -> normal attack" in ground
     assert "if ((move == ANCHOR_THRUST || move == MID || move == HIGH || is_hop(move)) &&" in ground
     assert "if (start > 4) start -= 4;" not in ground
-    assert "prior = start - HOP_PREINPUT_FRAME;" in ground
+    assert "prior = start - hop_preinput_frame(move);" in ground
     assert "uint16_t hop_heading;" in ground
     assert "if (is_hop(move)) ground.hop_heading = FIELD(uint16_t, actor, HEADING);" in ground
     assert "static bool follow_hop_tail_guard_dash(Word actor, enum Move move," in ground
@@ -1879,11 +1960,11 @@ def main() -> int:
     assert "case HOP_F: return 32;" not in ground
     assert "if (is_hop(move) && ground.buffered != WAIT)" in ground
     assert "hop end follow: move=%u input=%u frame=%.1f" in ground
-    assert "POSE(HOP_L,           36, 36 - HOP_PREINPUT_FRAME,  0)" in ground
+    assert "POSE(HOP_L,           36, 36 - HOP_SIDE_PREINPUT_FRAME,  0)" in ground
     assert "POSE(HOP_LONG,        38, 38 - HOP_PREINPUT_FRAME,  0)" in ground
-    assert "POSE(HOP_R,           36, 36 - HOP_PREINPUT_FRAME,  0)" in ground
+    assert "POSE(HOP_R,           36, 36 - HOP_SIDE_PREINPUT_FRAME,  0)" in ground
     assert "POSE(HOP_B,           36, 36 - HOP_PREINPUT_FRAME,  0)" in ground
-    assert "POSE(LEAP,           60, 14,  0)" in ground
+    assert "POSE(LEAP,           56, 14,  0)" in ground
     assert "2.0.228: user asked for guard through the entire 156-frame Shield" in ground
     assert "POSE(TACKLE,         42, 34, 255)" in ground
     assert "POSE(TACKLE,         42, 34, 42)" not in ground

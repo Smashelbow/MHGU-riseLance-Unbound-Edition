@@ -7,8 +7,652 @@ riseLance: Unbound Edition · 自由长枪 · ZR 防御 / R 自动收刀 / 红�
 历史备份）在 C:\gu\.research\milestones\riseLance-2.0.75\；
 完整压缩备份为 C:\gu\.research\milestones\riseLance-2.0.75-snapshot.zip。
 用户说明：2.0.75 之后修复的内容都是当时没发现的 bug，不是新功能；当前公开版本为
-2.0.265（包含 2.0.235～2.0.265 全部修复；正式版关闭打印日志）。
-当前本地/平板/公开发布版本为 2.0.265（正式版，已关闭打印日志）：
+2.0.286（包含 2.0.235～2.0.286 全部修复；正式版关闭打印日志）。
+当前公开版本为 2.0.286（正式版，已关闭打印日志）。
+当前本地正式版为 2.0.286（关闭打印日志）；平板继续保留 2.0.286 带日志测试版，
+按用户规则不把正式版安装到平板：
+
+本版为 2.0.286（正式发布版，关闭打印日志）：
+- 用户确认之前把侧垫步记成F10是记错，要求「那改成8吧」。
+- `HOP_SIDE_PREINPUT_FRAME` 10→8：HOP_L/HOP_R 的预输入起点为 **F8**，
+  执行点仍为F32；前垫步/后垫步/长后垫步仍为F12（执行F30/F36/F38）。
+- 2.0.285的飞身跃入LEAP取消点F56（普通预输入F42，F14提前缓存保留）、
+  2.0.282的拔刀攻击后侧垫步相对方向修复全部保留；无其它改动。
+- 开发验证（带日志测试版）：ABI(2,0,286)、module id
+  `MHGU.Lance.P13.zrguard286`、启动 `riseLance Unbound build 2.0.286 loaded`；
+  build/test/reloc PASS（jump=15，88写入）；NRO 589,824字节，SHA-256
+  `6fb42076961cfcd841e9d43b10d135b66bbbc13310ec7f3c8287260cb708f725`。
+- 正式发布构建（不带 `--logs`）：ABI(2,0,286)、module id
+  `MHGU.Lance.P13.zrguard286`；build/test/reloc PASS（jump=14，87写入）；
+  NRO 540,672字节，SHA-256
+  `f641f902f1287e0d3d63959aa4a8a4a0689c316d75b64db95893485e3bf90caa`；
+  NRO内不含 `[rise-lance]` 调试字符串；ARC未改。
+- 待实机验证：侧垫步在F0～F7按B应显示 `hop follow ignored (early)` 且
+  open=8，F8以后应显示 `hop follow buffered`，F32执行
+  `hop follow execute`；其它垫步仍为open=12。
+
+本版为 2.0.285（已被2.0.286取代：侧垫步预输入从F10改为F8；带日志测试版）：
+- 用户要求：「取消并接后续动作的点：F56试试」。
+- `[LEAP]` 的POSE follow 60→56，buffer保持14：
+  * **飞身跃入的取消/执行点：F60→F56**；
+  * 普通后续输入接受起点随之为 F56-14=**F42**（原来F46）；
+  * B垫步/防御冲刺/人车ZR+X+A的提前缓存仍从 **F14** 开始，执行仍等F56；
+  * 按住ZR转防御、摇杆移动取消仍为F109，未改。
+- 2.0.282的拔刀攻击后侧垫步相对方向修复、2.0.284侧垫步F10/其余F12
+  全部保留；无其它动作改动。
+- 测试/构建：ABI(2,0,285)、module id `MHGU.Lance.P13.zrguard285`、启动
+  `riseLance Unbound build 2.0.285 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 589,824字节，SHA-256
+  `e08f562fe4874b7d0250b6f937efe37099fb8f0921ad264e8dc8064d49dbcf89`；
+  ARC未改；未推GitHub。
+- 待实机验证：飞身跃入应在F56即可接后续动作；普通输入F42开始可缓存，
+  B/防御冲刺/人车仍可从F14提前缓存但在F56执行。
+
+本版为 2.0.284（已被2.0.285取代：飞身跃入取消点F60→F56；带日志测试版）：
+- 用户要求：「侧垫步改f10」。
+- 新增 `HOP_SIDE_PREINPUT_FRAME=10`，仅 HOP_L/HOP_R 的预输入起点改为F10；
+  前垫步、后垫步、长后垫步仍为F12。各垫步执行点不变：
+  * HOP_F：F12～F29接受，F30执行；
+  * HOP_L/HOP_R：**F10～F31接受**，F32执行；
+  * HOP_B：F12～F35接受，F36执行；
+  * HOP_LONG：F12～F37接受，F38执行。
+- 侧垫步的POSE buffer按 `follow-10` 设置，普通后续输入、B垫步、攻击、
+  防御/垫步、狩技都从F10起算；HOP_F与后垫步/长后垫步仍按F12起算。
+- B输入的诊断日志现在按实际POSE buffer显示open：侧垫步为10，其余为12。
+- 2.0.282的拔刀攻击后侧垫步相对方向修复完整保留；无其它改动。
+- 测试/构建：ABI(2,0,284)、module id `MHGU.Lance.P13.zrguard284`、启动
+  `riseLance Unbound build 2.0.284 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 589,824字节，SHA-256
+  `85249a66e8d1d1cd4366a806fa4dc9b75f002a96e7cb00a346121a47c466b111`；
+  ARC未改；未推GitHub。
+- 待实机验证：侧垫步在F0～F9按B应显示 `hop follow ignored (early)` 且
+  open=10，F10以后应显示 `hop follow buffered`，F32执行
+  `hop follow execute`；其它垫步仍为open=12。
+
+本版为 2.0.283（已被2.0.284取代：侧垫步单独改为F10；带日志测试版）：
+- 用户要求：「f12试试」。
+- 在2.0.282基础上把 `HOP_PREINPUT_FRAME` 从16改为12（POSE的
+  buffer=follow-12）。全部垫步的所有后续输入从 **F12** 开始接受，执行点
+  不变：
+  * HOP_F：F12～F29接受，F30执行；
+  * HOP_L/HOP_R：F12～F31接受，F32执行；
+  * HOP_B：F12～F35接受，F36执行；
+  * HOP_LONG：F12～F37接受，F38执行。
+- 2.0.282的拔刀攻击后侧垫步相对方向修复完整保留；无其它改动。
+- 测试/构建：ABI(2,0,283)、module id `MHGU.Lance.P13.zrguard283`、启动
+  `riseLance Unbound build 2.0.283 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 589,824字节，SHA-256
+  `71cb59f3f71d872d1b638bac6a0c5ff47f5bb576693124ad591c0fed8932c69f`；
+  ARC未改；未推GitHub。
+- 待实机验证：所有垫步在F0～F11按B应被忽略（日志
+  `hop follow ignored (early)`，open=12），F12以后按B应被缓存并在对应
+  F30/F32/F36/F38执行（`hop follow buffered` / `execute`）。
+
+本版为 2.0.282（已被2.0.283取代：预输入从F16调整为F12测试；带日志测试版）：
+- 用户反馈①：「遇到了两次拔刀攻击后侧垫步居然是自由态」。
+  * 2.0.281实机日志（1636行，build 2.0.281 loaded）抓到两次：
+    - L1153-1155：`state=16 action=11 motion=0x569 frame=37`，原生请求
+      `req=1/14`，随即 `free hop: stick=52513 heading=41959 move=30`。
+    - L1259-1261：`state=16 action=11 motion=0x569 frame=43`，原生请求
+      `req=1/13`，随即 `free hop: stick=61824 heading=16105 move=30`。
+    - 正常连携样本：L1101 `draw attack follow queued input=11 frame=49` →
+      L1103 `draw attack follow input=11 frame=34` → move31（左垫步）。
+  * 根因：拔刀攻击自己的输入队列能处理motion0x582/0x569的连携；但B按下时
+    原生若先发出group1 evade请求，会进入 `lance_action` 的 `native_evade`
+    分支。当时当前动作不是climb/bash/landing等已识别连携态，便落入
+    `free hop`，面对摇杆方向并启动HOP_F（move30），表现为自由态前垫步，
+    丢掉拔刀攻击朝向与相对方向。
+- 2.0.282修复①（拔刀攻击后相对方向）：
+  * 在native evade处理前识别当前 `16:11`且motion为 `0x582/0x569/0x501/0x60c`，
+    新增 `native_draw_attack_recovery` 分支。
+  * 用当前朝向做 `hop_direction` 相对方向：只有前垫步面向摇杆，左右/后
+    保留拔刀攻击朝向；再按原路径开始HOP；不改变正常draw attack队列路径。
+  * 新增日志 `draw attack recovery hop: stick=%u heading=%u move=%u`，
+    用来确认侧垫步输出move31/32而不是move30。
+- 用户反馈②：「全部垫步的预输入统一改16给我测试一下」。
+  * 2.0.282把 `HOP_PREINPUT_FRAME` 从8改为16（POSE的buffer=follow-16）。
+    全部垫步的所有后续输入从 **F16** 开始接受，执行点不变：
+    - HOP_F：F16～F29接受，F30执行；
+    - HOP_L/HOP_R：F16～F31接受，F32执行；
+    - HOP_B：F16～F35接受，F36执行；
+    - HOP_LONG：F16～F37接受，F38执行。
+  * 删除2.0.281的后垫步专用F28/F30窗口；前后左右垫步接输出、后垫步连跳
+    现在统一按F16起算。
+  * 连按诊断日志改为通用：`hop follow ignored (early)`、
+    `hop follow buffered`、`hop follow execute`（各最多24条），其中open=16，
+    follow为各垫步执行点F30/32/36/38。
+- 测试/构建：ABI(2,0,282)、module id `MHGU.Lance.P13.zrguard282`、启动
+  `riseLance Unbound build 2.0.282 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 589,824字节，SHA-256
+  `70a0751a9ef87f3090ba860ae2fb7d2f7ac64dbf7ef5c85ac1cbc11d774e0ab0`；
+  ARC未改；未推GitHub。
+- 待实机验证：
+  * 拔刀攻击后侧推摇杆按B应继续是相对朝向的侧垫步（move31/32），并出现
+    `draw attack recovery hop`；若出现 `free hop ... move=30` 则仍走错路径。
+  * 所有垫步在F0～F15按下一动作应出现 `hop follow ignored (early)`（B输入）
+    或不保存；F16以后按应被缓存并在对应F30/F32/F36/F38执行。
+
+本版为 2.0.281（已被2.0.282取代：拔刀攻击后侧垫步修复、全部垫步预输入
+F16；带日志测试版）：
+- 用户反馈：「后垫步的接受预输入后垫步的时机太早了，我最快的速度连按两次b
+  就已经记录了」。
+- 根因：HOP_B/HOP_LONG 的 POSE 把 `buffer` 存成 `follow - HOP_PREINPUT_FRAME`
+  （即 HOP_B `36-8=28`、HOP_LONG `38-8=30`），而 `follow_window` 的接受起点
+  是 `frame >= follow - buffer`。因此实际从 **F8** 就开始接受下一垫步输入
+  （不是F28）；2.0.275只把执行点保留在F36/F38，没有推迟这个F8接受点。
+- 2.0.281修改（只改后垫步接垫步的B输入）：
+  * 新增 `BACKSTEP_CHAIN_PREINPUT_FRAME=8`；当当前是HOP_B/HOP_LONG且输入为
+    INPUT_EVADE时，把 `prior` 改成8，使接受窗口只开在末段8帧：
+    HOP_B **F28..F35**、HOP_LONG **F30..F37**；执行点仍为F36/F38。
+  * 在窗口之前的第二次B直接忽略，不写入 `ground.buffered`；前/左/右垫步、
+    后垫步接攻击/防御等其他输入窗口不变。
+  * 新增验证日志（均最多24条）：
+    - `backstep follow ignored (early): move=... frame=... input=... open=... follow=...`
+    - `backstep follow buffered: move=... frame=... input=... open=... follow=...`
+    - `backstep follow execute: move=... input=... frame=... next=...`
+- 测试/构建：ABI(2,0,281)、module id `MHGU.Lance.P13.zrguard281`、启动
+  `riseLance Unbound build 2.0.281 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 589,824字节，SHA-256
+  `9970a3b32b981f77f857deeb3319253495d5e7f15d34c2ded3a92af4c6f7efbd`；
+  ARC未改；未推GitHub。
+- 待实机验证：重启加载2.0.281后快速连按两次B，第二下若落在HOP_B前28帧内应
+  出现 `backstep follow ignored (early)`，且只出一次后垫步；有意在末段再按B
+  应出现 `buffered` 后于F36出 `execute`。如果仍然一次连按就接出两下，请把
+  日志发来，重点看第二下B对应的是 ignored 还是走了其他路径。
+
+本版为 2.0.280（已被2.0.281取代：空中伤害已验证与地面一致；带日志测试版）：
+- 2.0.279 实机日志（723行，build 2.0.279 loaded）验证：
+  * 空中持续重置已经生效：`rearm start timer=26.000 hit_id=10`，在0x598 frame34
+    `rearm ... hit_id=11`，随后同一目标出现新的 `hit apply`；第二次起跳
+    hit_id25→26 同样在 frame34 重置。连续命中成立。
+  * 实际扣血（目标HP从 `hit apply hp=` 的差值看）：
+    - 第一次起跳：hit_id10登记时HP4326；hit_id11登记时HP4321（上一tick扣5）；
+      landing hit_id12登记时HP4316（再扣5）。
+    - 第二次：hit_id25登记HP4311；hit_id26登记HP4306；finisher hit_id27登记
+      HP4301。即每个空中持续tick实际扣5。
+  * 原版地面人车/空中持续均使用row7、HIT_MV16、HIT_ART16；空中持续每个tick
+    的5点是否“低”取决于目标/部位/肉质，需要同一次任务用地面人车打同一部位
+    对照。日志已能直接给出扣血量。
+  * 空中终结本轮仍只有 `hit apply ... mv=50 art=30`。2.0.277以来只强制了
+    HIT_MV=50，HIT_ART仍保留原生row9的30；伤害/显示若有分支读取HIT_ART，
+    就会看起来仍为旧值。且终结后的HP变化没有下一次命中记录可对照。
+- 2.0.280 修改：
+  * 空中终结在 `steer_charge_jump`、`lance_hit_init`、`capture_leap_contact`
+    三处都同时写 `HIT_MV=50` 与 `HIT_ART=50`；日志增加 `art=50`。空中持续
+    begin/重初始化也固定HIT_ART=16。
+  * 新增按帧的延迟HP探针：记录最近一次 `hit apply` 的 action/motion/mv/
+    hit_id/目标与初始HP，在 `forge_onUpdate` 每帧轮询目标HP；一旦变化就记录
+    `hit damage: group=... action=... motion=... mv=... hit_id=... target=...
+    hp_before=... hp_after=... delta=... frames=...`。最多120条，TTL90帧。
+  * 这样不需要等下一次攻击，空中终结真正结算出的扣血量也会直接出现。
+  * 不改持续tick的MV16/伤害公式/判定范围；不改地面动作。
+- 测试/构建：ABI(2,0,280)、module id `MHGU.Lance.P13.zrguard280`、启动
+  `riseLance Unbound build 2.0.280 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入；NRO增至589,824字节）；NRO SHA-256
+  `e37203a76a1c85159ffa9d62cd13eaab8e72eeaf56e0b43aca3e20ed9eca53a7`；
+  ARC未改；未推GitHub。
+- **2.0.280实机验证（09:12，同一目标 `0xc11f2c0`）——伤害确实已改，不是只改跳字：**
+  * 空中持续 `action=62 motion=0x598 mv=16 art=16`：
+    `hit damage ... hp_before=4578 hp_after=4565 delta=-13 frames=2`，扣 **13**。
+  * 地面人车 `action=3 motion=0x566 mv=16 art=16`：
+    `hp_before=4467 hp_after=4454 delta=-13 frames=2`，也扣 **13**。
+  * 空中终结 `action=86 motion=0x596 mv=50 art=50`：
+    `hp_before=4565 hp_after=4524 delta=-41 frames=2`，扣 **41**。
+  * 地面终结 `action=6 motion=0x570 mv=50 art=50`：
+    `hp_before=4454 hp_after=4413 delta=-41 frames=2`，也扣 **41**。
+  * 结论：持续（MV16）两边实际扣血同为13，终结（MV50）两边实际扣血同为41；
+    空中转终结的伤害倍率约41/13≈3.15，与50/16≈3.125一致。`HIT_ART=50`与
+    `HIT_MV=50`同时生效；不是仅显示变化。怪物HP字段来自原版+0x17b0。
+
+本版为 2.0.279（已被2.0.280取代：连续命中已验证生效，继续对齐终结的HIT_ART
+并测量实际扣血；带日志测试版）：
+- 2.0.278 实机日志（710行，build 2.0.278 loaded）：
+  * `hit result ... hp_before=4452 hp_after=4452 delta=0` 对所有hit都是0，
+    但后续 `hit apply` 的 `hp=` 会下降（4452→4439→4434→4425→4420）。原版
+    `0x170968` 命中调用只是登记，真正扣血发生在其后；`delta` 不能用来判断
+    是否命中，`hit_target_after`/后续HP才是证据。
+  * 空中持续action62/motion0x598每次起跳只有一次 `hit apply`，hit_id不变；
+    用户确认「空中没有触发持续伤害」。不是HIT_MV没读到，而是没有像地面
+    人车那样周期性重置攻击命中。
+- 根因（原版Lance action3 0x1177910→0x1178504 handler）：
+  * 地面人车action3在持续段用 `actor+0x2528` 计时，每帧减去
+    `PLAYER_MOTION_RATE(actor+0x14b0=0.6) * dt(actor+0x1c)`。
+  * 计时≤0时再次调用 `0x2b7240(actor,0,row7,r3=5)`，随后把计时重置为
+    `0x282870(actor,0)` 的返回值。该重置会换新 `HIT_ID` 并清掉旧目标和
+    命中记录，所以下一帧同目标还能再命中，形成地面连续伤害。
+  * 2.0.277/278的空中持续只在进入0x598时调用一次hit_init并每帧改写
+    HIT_ENABLE/MV；HIT_TARGET一直保留，同一目标不会再次结算。
+- 2.0.279 修改（只改空中持续段，不改地面动作/数值/判定范围）：
+  * `charge_air_hit_begin` 初始化 `charge_air_rearm_timer=0x282870(actor,0)`；
+    `charge_air_hit_refresh` 每帧按 `timer -= 0.6*dt` 递减，≤0时调用
+    `0x2b7240(actor,0,7,5)` 重新初始化，刷新 `charge_air_hit_id` 并把计时
+    重置为新的 `0x282870(actor,0)`；之后仍写HIT_MV16/HIT_STOP4/
+    HIT_DELAY0/HIT_TIME120/HIT_ENABLE1。
+  * 为此新增 `FloatQuery2`（aapcs-vfp两参数float返回）并在 `0x282870` 读取
+    计时刷新值；若返回非正数则保底0.18（原版正常情况下应返回正值）。
+  * 新增日志：
+    - `charge jump aerial dash rearm start: timer=%.3f rate=0.600 hit_id=%u`
+    - `charge jump aerial dash rearm: frame=%.1f timer=%.3f rate=0.600 hit_id=%u`
+    - `ground cart hit reset: row=%u extra=%u motion=0x%x frame=%.1f`（仅
+      action3/row7/extra5，最多12条，用于对照地面重置间隔）。
+  * 2.0.278的 `hit apply`/`hit result` 实际HP探针保留。命中是否真正多次结算看
+    多个不同 hit_id 的 `hit apply` 及 `hp=` 下降，而非单次 `hit result delta`。
+- 测试/构建：ABI(2,0,279)、module id `MHGU.Lance.P13.zrguard279`、启动
+  `riseLance Unbound build 2.0.279 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728 字节，SHA-256
+  `bc889f85bcf9c946def22d3b2044a121655a5da3a14973f5741df3c6c5e1bb79`；
+  ARC未改；未推GitHub。
+
+本版为 2.0.278（已被2.0.279取代：实际HP探针已证明空中持续没有重复命中；
+带日志测试版）：
+- 2.0.277 实机日志（824行，build 2.0.277 loaded）确认：
+  * 空中持续已进入结算：`hit apply: group=16 action=62 motion=0x598 mv=16
+    enable=1 ... target=0xc062de0`；落地还有 `motion=0x59a mv=16` 的命中尝试。
+  * 空中终结也已进入结算：`aerial finisher hit init: row=9 motion=0x596 mv=50
+    target_mv=50`，随后 `hit apply: group=16 action=86 motion=0x596 mv=50
+    enable=1 hit_id=65 target=0xc062de0`。
+  * 用户实际操作3次人车起跳，前两次未按X；第三次才按X出空中终结。日志已有
+    mv=16/50，但用户反馈「感觉伤害没变」。
+  * 静态复核：原版伤害处理入口（如0x176ad0/0x173a24）开头就执行
+    `ldrsh [work+0x38]` 读取HIT_MV并转入伤害计算；故mv=50理论上应实际参与
+    伤害。缺少的是“该次hit是否真的扣血/落地”的实机证据，`hit apply`本身只是
+    碰撞尝试，不等于命中成功。
+- 2.0.278 修改（仅诊断，不改伤害、动作、判定或数值）：
+  * `hit apply` 日志追加命中前 `hp` 与 `hit_target`（目标怪物 +0x17b0 的
+    int32 当前HP；该字段同时被原版血量阈值逻辑使用）。
+  * 在调用原生命中函数之后新增 `hit result` 日志：
+    `group action motion mv art kind enable hit_id target result hp_before
+    hp_after delta hit_target_after`，最多120条。`delta=hp_after-hp_before`
+    直接显示这一次调用实际扣了多少血；`mv` 为进入原版处理前的HIT_MV，
+    `kind` 为原版攻击分支选择值，`hit_target_after` 为命中处理后的目标记录。
+  * 这样可在同一次任务中对比：地面人车持续 action3/mv16、地面终结
+    action6/motion0x570/mv50、空中持续 action62/mv16、空中终结
+    action86/mv50 的 `delta`；若空中终结的delta仍与地面终结不一致，再继续
+    定位到该分支内部；若delta为0，则问题不是伤害值而是命中未落地/被拒绝。
+- 测试/构建：ABI(2,0,278)、module id `MHGU.Lance.P13.zrguard278`、启动
+  `riseLance Unbound build 2.0.278 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728 字节，SHA-256
+  `44abb102ad261702b1ab03f4bd8cdf35cd13c3d5eeb556ef93612e656036bc4b`；
+  ARC未改；未推GitHub。
+
+本版为 2.0.277（已被2.0.278取代：已确认 hit apply的mv=16/50，但实际扣血待
+2.0.278探针确认；带日志测试版，未发布）：
+- 2.0.276 实机日志（1264行，build 2.0.276 loaded）暴露两个问题：
+  * 所有跳跃都出现 `charge jump aerial dash hit start ... power=16`，但用户实测
+    空中完全没有持续伤害；`hit end` 没有命中记录，说明自定义判定虽置了
+    `HIT_ENABLE`，实际没有结算。
+  * 空中终结日志只出现 `aerial finisher MV override ... mv=50`，但随后原生动作
+    仍把 `HIT_MV` 覆盖回 HDP row9 的30，所以实测地面终结25、空中约16。
+- 2.0.277 修改：
+  * 空中持续判定不再用终结的 row8/r3=0，改为完全按地面人车持续 action3 的原生
+    初始化：`0x2b7240(actor, 0, 7, 5)`（HDP row7，攻击flags 0x1087）；
+    之后仍写 `HIT_MV=16`、`HIT_STOP=4`、`HIT_DELAY=0`、`HIT_TIME=120`、
+    `HIT_ENABLE=1`，0x598 空中每帧 refresh。这样复用地面持续判定的连续判定
+    标志，而不是终结刺标志。
+  * 新增全局 `0x2b7240` hit 初始化 hook：原函数返回后，若当前是
+    `action86 / motion0x596或0x595`，立即把 `HIT_MV` 写为 `AERIAL_FINISHER_MV=50`。
+    日志 `aerial finisher hit init: row=9 motion=0x596 mv=50 target_mv=50`。
+  * `steer_charge_jump` 对0x596与0x595都保持 `HIT_MV=50`。
+  * 在 `capture_leap_contact`（hook 原生0x170968命中结算函数）中，空中终结
+    action86/motion0x596/0x595 在实际结算前再次强制 `HIT_MV=50`，并新增命中日志
+    `hit apply: group=... action=... motion=... mv=... enable=... hit_id=... target=...`
+    （最多120条）。
+  * `hit end` 日志扩展 `hit_id/target/enable`，用于确认空中持续判定是否真的
+    命中了目标或仍为0。
+  * 不改地面动作、不改普通攻击、不改判定范围；只处理上升/下落空中刺的最终MV
+    与空中持续判定的初始化。
+- 测试/构建：ABI(2,0,277)、module id `MHGU.Lance.P13.zrguard277`、启动
+  `riseLance Unbound build 2.0.277 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728 字节，SHA-256
+  `ef243035104e246328a14a5675ae8060cb51f16bde4556bf3c2cb5f78170abf1`；
+  ARC未改；未推GitHub。
+- 实机验证（重启2.0.277）：
+  * 起跳后日志 `charge jump aerial dash hit start ... power=16`，命中怪物时应出现
+    `hit apply: ... motion=0x598 mv=16 ...`，落地时 `hit end ... target=0x...` 应非0，
+    且多个持续伤害数字与地面持续一致。
+  * 空中终结应出现 `aerial finisher hit init: ... mv=50`、命中时
+    `hit apply: ... action=86 ... motion=0x596或0x595 ... mv=50`，最终伤害与地面
+    终结相同（不再使用原生30）。
+
+本版为 2.0.276（已被2.0.277取代：空中持续与空中终结在实机均未按预期生效；带日志测试版）：
+- 用户澄清：「空中终结刺伤害跟地面终结刺做成一样。空中持续跟地面持续伤害一样」。
+- 重新核对 GU 原生长枪 HDP（pl_we03_hitdata）和动作 handler：
+  * 地面人车持续（action3 / motion0x566）使用 HDP 行7，动作值 16。
+  * 地面终结刺（action6 / motion0x570）使用 HDP 行8，动作值 50。
+  * 空中刺（action86 / motion0x596）原生使用 HDP 行9，动作值 30。
+  * 空中持续（motion0x598）是本 Mod 新建的持续判定，原先由
+    `AERIAL_DASH_POWER=11` 经4/5缩放为 9。
+  * 因此 2.0.275 把 `AERIAL_DASH_POWER` 提到50/保底40，实际改的是空中持续，
+    目标弄错了；动态读取地面终结 `HIT_MV` 的方案也一并删除。
+- 2.0.276 修改（只改空中这两种伤害的动作值）：
+  * 空中终结刺：`GROUND_FINISHER_MV=50`、`AERIAL_FINISHER_MV=GROUND_FINISHER_MV`；
+    在 `motion==0x596` 每帧将 `HIT_MV` 覆盖为50，等同于地面终结的最终动作值。
+    日志：`aerial finisher MV override: action=86 motion=0x596 mv=50
+    ground_finisher=50`。
+  * 空中持续：`GROUND_CART_MV=16`、`AERIAL_DASH_MV=GROUND_CART_MV`；
+    begin 与每帧 refresh 均将 `HIT_MV` 设为16，等同于地面人车持续的动作值。
+    日志：`charge jump aerial dash hit start: ... power=16 ...`。
+  * 不改地面人车/地面终结、命中范围、判定频率、动作、硬直、属性、受击反应。
+- 伤害核对日志（每种首次命中记录一次）：
+  * 地面人车持续命中：`ground cart contact MV: 16`
+  * 地面终结命中：`ground finisher contact MV: 50`
+  * 空中终结命中：`aerial finisher contact MV: 50 target=50`
+- 2.0.275 另外两项修改保留：后垫步连跳延后到 HOP_B F36 / HOP_LONG F38；
+  人车 CHARGE 状态禁止狩技。
+- 测试/构建：ABI(2,0,276)、module id `MHGU.Lance.P13.zrguard276`、启动
+  `riseLance Unbound build 2.0.276 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728 字节，SHA-256
+  `18ad8d71ae449ebce08ca450fd9815cbeecc4494ccdc2d30ef6bc34efa3da810`；
+  ARC未改；未推GitHub。
+- 实机验证（重启2.0.276）：
+  * 空中人车飞行中的持续伤害应与地面人车持续同一数值（动作值16）。
+  * 空中刺终结伤害应与地面终结同一数值（动作值50），不再只有动作值30。
+  * 首次命中可看上述 `contact MV` 日志确认：地面人车16、地面终结50、空中终结50。
+
+本版为 2.0.275（已被2.0.276取代：空中伤害部分作废，后垫步与禁狩技保留；带日志测试版）：
+- 用户反馈：
+  1. 「后垫步接后垫步的接受时机太早」。
+  2. 「人车冲刺中居然能出狩技」。
+  3. 「空中终结刺伤害很低，跟普攻一样。应该起码跟地面终结一样」。
+- 后垫步连跳：
+  * 2.0.196 对所有 hop→hop 统一减 4 帧提前取消；后垫步也吃到了这个提前量。
+  * 2.0.275 仅对 HOP_B/HOP_LONG 取消这 4 帧提前，恢复其正常取消帧
+    HOP_B F36 / HOP_LONG F38（预输入窗口不变）；前/左/右垫步连跳仍保持提前4帧。
+- 人车冲刺禁止狩技：
+  * 最新日志中 `action=3 motion=0x566` 人车冲刺时多次出现
+    `native art request ... id=47` → `art start`（例如 req_action=53），狩技在
+    人车速度状态下启动了。
+  * 2.0.275 在 `begin_lance_art` 入口增加：`ground_active && ground.move==CHARGE`
+    时直接返回 false，并记
+    `art blocked during human cart: slot=... id=... state=... action=... motion=...`。
+    原版请求、自定义 ZL 输入、绝技/普通狩技都会经过此入口，全部拦住；人车终结/
+    后摇已不处于 CHARGE，原来可接狩技的规则不变。
+- 空中人车终结伤害（2.0.276已修正：这里误把空中持续当作终结，以下为历史记录）：
+  * 最新日志 `charge jump aerial dash hit start: ... power=9`，就是原先
+    `AERIAL_DASH_POWER=11` 经4/5缩放后的9，确实接近普攻水平。
+  * 2.0.275 将基础值提高到 `AERIAL_DASH_POWER=50`，缩放后保底40；并在原生
+    `action6 motion0x570` 地面终结命中时读取 `HIT_MV`，记录
+    `ground finisher MV observed: ...; aerial finisher now ...`。空中终结的
+    `HIT_MV` 取 `max(40, 已观测到的地面终结HIT_MV)`，开始和每帧刷新都使用该值。
+  * 不改空中终结动作、命中时间、受击反应、属性和其它招式；如果本局还没命中过
+    地面终结，先用保底40。
+- 测试/构建：ABI(2,0,275)、module id `MHGU.Lance.P13.zrguard275`、启动
+  `riseLance Unbound build 2.0.275 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728 字节，SHA-256
+  `306aac0a98a3f73b7922a40d069705e30b3bdff53aa478404afa90cfbd1a99fc`；
+  ARC未改；未推GitHub。
+- 实机验证（重启2.0.275）：
+  * 后垫步接后垫步应比2.0.274晚4帧取消，不再那么快接出第二跳。
+  * 人车冲刺中按狩技应出现 `art blocked during human cart` 且不放狩技。
+  * 空中人车攻击日志 `power` 应至少40；命中地面终结后再看
+    `ground finisher MV observed`，空中值应不低于它。
+
+本版为 2.0.274（按火源特征免疫火打断；带日志测试版，未发布）：
+- 更正 2.0.273 的记录：用户提醒“最后那部分记录才是火烧停”，重新核对切后台前
+  最后事件：
+  * L1091 `motion=0x5a8`（PULL_RIGHT 拉拽）；L1092-93 `guard angle probe
+    incoming=56699 facing=65026 ... action=25 motion=0x5a8 flags=0x80100003
+    n3214=0x50 n3216=0x1 n321c=13`；L1094 `guard reaction probe req_action=0x0`；
+    L1095 `art other group0x40 reaction allowed action=0x0`；L1096
+    `state=64 action=0 motion=0x501`，随后切后台。
+  * 所以真正烧停是 **group0x40:0x00**，不是前面那几次0x19；2.0.273 说明里的
+    “火走0x19”判断作废。
+  * 同一攻击源特征曾出现在用户“人车冲进地上的火”：`action=3 motion=0x566`
+    的 guard probe 也是 `n3214=0x50 n3215=0x0 n3216=0x1`（n321c=10）。
+    甩尾则是 `n3214=0x10 n3216=0x1f`。因此火与甩尾可以用攻击源字段区分。
+- 2.0.274 修改（只在冲天/流转狩技的受击反应处）：
+  * 新增按攻击源特征判定：`group==0x40 && n3214==0x50 && n3216==0x1` 时，
+    在进入受击动作前返回0，并记日志
+    `art fire-source immunity: move=... blocked group=0x40 action=... n3214=0x50 n3216=0x1`。
+  * 不看 action 号，因此火若使用0x00/0x19/0x24等动作都能拦住；甩尾的
+    `n3214=0x10 n3216=0x1f` 不匹配，会照常击飞。普通地面0x19前滚等也不受影响。
+  * 不改格挡、ARMOR_FLAG、无敌、伤害结算、其它受击源；2.0.272的按住ZL/延后前向
+    第二段规则保留，2.0.273新增的攻击源诊断字段也保留。
+- 测试/构建：ABI(2,0,274)、module id `MHGU.Lance.P13.zrguard274`、启动
+  `riseLance Unbound build 2.0.274 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728 字节，SHA-256
+  `76cfa41a500af9211795a056004ed473f19609eb53a40901d7cf3851719f37c0`；
+  ARC未改；未推GitHub。
+- 实机验证（重启2.0.274）：流转中被火烧停时应出现
+  `art fire-source immunity ... n3214=0x50 n3216=0x1` 并继续流转；被甩尾命中仍
+  正常击飞，日志里甩尾为 `n3214=0x10 n3216=0x1f`，不会出现火源日志。
+
+本版为 2.0.273（攻击源诊断，不改行为；带日志测试版，未发布）：
+- 已被2.0.274取代；其对“火走0x19”的判断被用户最后记录更正为0x00，诊断字段保留。
+- 用户反馈恢复甩尾击飞后，流转会被火打停。
+- 06:59 平板日志（build2.0.271 loaded）：
+  * 两次火打断流转都走 `group0x40:0x19`，不是上回的 `0x24`：
+    `guard angle probe incoming=38996 ... motion=0x5d0 flags=0x1 n3214=0x10
+    n3216=0x1f` → `guard reaction probe req_action=0x19` →
+    `art launch reaction allowed ... action=0x19`（另一次 incoming=50705、
+    n321c=23 同样走0x19）。
+  * 上回甩尾走 `group0x40:0x24`。0x19/0x24都是击飞族，直接按action号拦会再次
+    误伤甩尾；不能重复2.0.270的粗暴改法。
+- 2.0.273 只增加诊断字段，不改受击/击飞/格挡/动作：
+  * `guard reaction probe` 额外记录 `n3217`（攻击源+0x03）以及
+    `src20..src38`（攻击源拷贝+0x0c..+0x24），用于和火/甩尾两种来源对照。
+  * 其余行为保持2.0.272：按住ZL可接第二段；前向F100～124接收并走PULL_LATE；
+    不按动作号拦截击飞。
+- 测试/构建：ABI(2,0,273)、module id `MHGU.Lance.P13.zrguard273`、启动
+  `riseLance Unbound build 2.0.273 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728 字节，SHA-256
+  `7332d4ec3bab25956afee1c157fd1efdce1e1dcb85c6753d14294c84f6a2adc2`；
+  ARC未改；未推GitHub。
+- 需要实机对照一次：在流转中被火烧停一次、被甩尾击飞一次，日志会分别留下
+  `guard reaction probe ... n3217=... src20=...`；我根据差异做只针对火的拦截。
+
+本版为 2.0.272（按住 ZL 也能正常接流转第二段；带日志测试版，未发布）：
+- 用户反馈：「按住zl的话，就算摇杆有输入，也打不出第二段」。
+- 06:58 拉取的平板日志（build2.0.271 loaded）对照：
+  * 未按住 ZL 的流转正常：`SPIRAL` 后出现 `PULL_*`（0x5a8/0x5ae/0x5af），
+    随后进入 `motion=0x5d1` 第二段。
+  * 按住 ZL 的几组流转：`state=16 action=22 motion=0x5d0 frame=0` 后没有
+    `PULL_*`、没有 `0x5d1`，直接到 `frame=180` 回站姿。用户也确认按住 ZL 时
+    无法打出第二段。
+- 原因：SPIRAL 的方向接收分支带了 `!menu`；`menu=menu_owns_input()` 在原始
+  手柄 `PAD_HELD` 含 ZL 时也返回真（ZL 被视为狩技/书切换修饰键），因此 ZL 一直
+  按着时整个方向接收被跳过，第一段结束后也不会启动拉拽/第二段。
+- 2.0.272 修改（只在 SPIRAL 早/晚方向接收处）：
+  * 条件从 `!menu` 改为 `!forge_graphics_isMenuOpen()`：只有真正打开的游戏菜单
+    才阻止流转方向；按住 ZL（狩猎技/书切换键）不再阻止。
+  * 提前窗口 F80～86 仍只接收左/右/后；前向仍延后到 F100～124，再进入
+    `PULL_LATE`，不需要松开摇杆。转向窗口和其它按钮/菜单处理均未改。
+- 测试/构建：ABI(2,0,272)、module id `MHGU.Lance.P13.zrguard272`、启动
+  `riseLance Unbound build 2.0.272 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728 字节，SHA-256
+  `2a17ce12e4e609f8bf103e748c39cc76b377d5c7920b3219ef1d07cb2406dcce`；
+  ARC未改；未推GitHub、未建Release。
+- 实机验证（重启加载 2.0.272 后）：从狩技输入开始一直按住 ZL，流转第一段期间
+  前向继续按住，F100～124 应进入 `PULL_LATE` 后再出 `motion=0x5d1` 第二段；
+  左右/后转向也应正常。打开真正的游戏菜单时方向仍不应被游戏外处理。
+
+本版为 2.0.271（恢复原版击飞；带日志测试版，未发布）：
+- 用户反馈：流转中被甩尾命中本该击飞却没被击飞；前向第一段接前向第二段过快，
+  第一段后摇像被大幅取消，而转向接第二段正常；第二段方向输入时机过早，
+  有时第一段按住的方向尚未松开就已经决定了第二段。
+- 甩尾/击飞修复：
+  * 2.0.270 的 `group0x40:0x21/0x24` 拦截把同一个 `0x24` 地面击飞动作整类拦掉，
+    甩尾也使用 `0x24`，所以连本该发生的击飞都没有了。该拦截已完全删除。
+  * 冲天/流转不再设置额外 `ARMOR_FLAG`，恢复原版受击/击飞反应。原来角色自带或
+    其它动作已有的标志不动。
+  * 2.0.270 原有的风压/地震、地面原地后仰/坐倒定向拦截保留；不再拦截击飞族。
+  * 伤害仍按原版结算，被甩尾命中会正常起飞。
+- 流转第二段修复：
+  * 前向第二段原先在 `SPIRAL` 的 F80～86 提前窗口被立即接收并直接跳进
+    `SPIRAL_SECOND`（起始28帧），会覆盖第一段尾段，所以看起来后摇被取消太多。
+  * 现在提前窗口只接收左/右/后方向（转向接第二段保持原来的正常手感）；**前向
+    在 F80～86 不接收**，继续按住即可，到 F100～124 后段窗口会自动按前向接收，
+    再进入 `PULL_LATE` 拉拽，从拉拽结束进入第二段。**不需要松开摇杆或重新输入**。
+  * 此前说明中的“必须松开或重新输入才生效”的方案已按用户要求取消。
+- 测试/构建：ABI(2,0,271)、module id `MHGU.Lance.P13.zrguard271`、启动
+  `riseLance Unbound build 2.0.271 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728 字节，SHA-256
+  `7169f8a9bb0ca1c184d8f84cc0a3659731feeb63247d5d00bd7be557dbf78440`；
+  ARC未改；未推GitHub、未建Release。
+- 实机验证（重启加载 2.0.271 后）：
+  * 流转中被甩尾命中：应正常被击飞，不再出现 `art fire/stomp immunity`。
+  * 前向第一段后继续按住前向：F80～86 不应提前跳第二段；到 F100～124 后才接收，
+    日志应先出现 `PULL_LATE`（motion 0x5af）再进第二段（motion 0x5d1）。
+    **全程不用松手**。
+  * 转向接第二段：仍按原来的提前窗口触发，手感应不变。
+
+本版为 2.0.270（已被 2.0.271 撤回 ARMOR_FLAG 与动作级 0x24 拦截；以下为历史）：
+- 用户评价 2.0.269「逆天修改。格挡判定怎么放行击飞。太粗暴了」。已全部撤回
+  整段格挡，不改变普通格挡/防御结算：
+  * `begin_move_at` 恢复只在原 `guard_end` 时加 `GUARD_FLAG`；
+  * `update_ground` 的 `guarding` 恢复原条件（Spiral 前 30 帧、SpiralSecond 前
+    30 个播放帧；Skyward 原本无格挡窗口）；
+  * `lance_contact` 的狩技格挡接敌分支恢复为 2.0.264 的原条件，不再整段保留
+    动作；`GUARD_FLAG`、格挡角度、耐力和可防/不可防规则均未改。
+- 2.0.270 改为只给冲天/流转自身加霸体，并只拦截火/踏步的地面反应：
+  * 冲天（`SKY_START..SKY_LAND`）、流转（`SPIRAL/SPIRAL_SECOND/SPIRAL_FINISH`、
+    `PULL_LEFT..PULL_LATE_BACK`）设置原生 `ARMOR_FLAG`（原版蓄力/横扫也在用的
+    霸体标志）；不设置 `GUARD_FLAG`，不产生格挡判定。
+  * 保留只针对 `group0x40:0x21/0x24` 且 `PHYSICS_MODE != 2` 的拦截；空中
+    `physics==2` 击飞仍放行，普通 `0x04/0x05` 等击飞动作不在拦截表。
+    日志 `art fire/stomp immunity: move=%u blocked group=0x%x action=0x%x physics=%u`。
+  * 伤害仍按原版结算；若 HP 归零仍会倒。目标是地面火/踏步的受击反应不再打断
+    冲天/流转的动作。
+- 测试/构建：ABI(2,0,270)、module id `MHGU.Lance.P13.zrguard270`、启动
+  `riseLance Unbound build 2.0.270 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88 写入）；NRO 585,728 字节，SHA-256
+  `02abb39c93850f69e8ae128d4d5c9e3ad454606c8a8cb521d85184d3fb3b8e7b`；
+  ARC 未改；未推 GitHub、未建 Release。
+- 实机验证（重启加载 2.0.270 后）：
+  * 冲天起手站火/被踏步：不应再出现 `state=64 action=36`；若地面反应触发，
+    应看到 `art fire/stomp immunity: ... action=0x24`。
+  * 流转中/后段被踏步：若 `ARMOR_FLAG` 生效应继续流转；若仍被打停，日志会在
+    平板实时日志中，我继续按具体 group/action 处理，不再用整段格挡。
+  * 冲天空中被龙车击飞仍应正常放行。
+
+本版为 2.0.269（已被 2.0.270 撤回；整段格挡方案已否决，以下仅留历史记录）：
+- 用户更正：「遇到的是冲天起手被火烧停不是流转。流转是被踩停」，并要求
+  「反正无论冲天和流转都不要被火和踏步打停」。
+- 06:02 读取的 2.0.268 实机日志：
+  * 冲天被打停：`skyward aim start` → `art start slot=0 id=47` →
+    `state=16 action=25 motion=0x5d2`（`SKY_START` 第 0 帧）随即出现
+    `guard angle probe: incoming=25985 ... flags=0x80100003`
+    与 `art launch reaction allowed: move=42 action=0x24 physics=0`，随后
+    `state=64 action=36 motion=0x11f`：被地面击飞反应 `0x40:0x24` 打断。
+    同次/其它冲天在 `SKY_UP` 还出现连续 `art other group0x40 reaction allowed:
+    move=43 action=0x21 physics=2`；这批空中请求没有实际打断，但一并纳入保护。
+  * 流转被打停：`art start slot=1 id=50` → `motion=0x5d0`，在 30 帧起手格挡窗
+    之后出现 `guard angle probe: incoming=20570 ... flags=0x1 n3216=0x1f n321c=42`，
+    随后任务结束/回营。该次是直接命中，没有 `group0x40` 反应，日志里也没有
+    `art ... immunity`；原实现只保护前 30 帧，因此后面会被踩击打断。
+  * 人车冲火：`state=16 action=3 motion=0x566` 期间只有格挡角度探测
+    （`flags=0x100003`，不含 `GUARD_FLAG`），随后正常 `action=6 motion=0x570`
+    并接普攻；没有进入 `state=64`。这次火接触没有打停人车。
+- 2.0.269 修改（只限冲天/流转两套狩技）：
+  * 新增 `is_full_guard_art`，涵盖 `SKY_START..SKY_LAND`、`SPIRAL/
+    SPIRAL_SECOND/SPIRAL_FINISH`、`PULL_LEFT..PULL_LATE_BACK`。仅在 `landed`
+    时整段维持 `GUARD_FLAG`；空中阶段不加格挡，保留空中击飞规则。
+  * `lance_contact` 在这两套狩技的整段地面阶段都走“狩技格挡”分支：正面可防的
+    踩击/直接命中按格挡结算并保持动作继续，不再只保护前 30 帧。
+  * 在狩技期间额外拦截 `group0x40` 的地面 `0x21/0x24` 反应
+    （`PHYSICS_MODE != 2`），日志
+    `art fire/stomp immunity: move=%u blocked group=0x%x action=0x%x physics=%u`；
+    `physics==2` 的空中击飞仍放行，普通 `0x04/0x05` 等击飞也未被加入拦截表。
+  * 不改其它动作、普通防御、空中击飞和咆哮/眩晕；伤害仍会正常结算。
+- 测试/构建：ABI(2,0,269)、module id `MHGU.Lance.P13.zrguard269`、启动
+  `riseLance Unbound build 2.0.269 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728 字节，SHA-256
+  `3f53bcc7cf8cd4c02f92b0ab63361e1c4e9d22b73e3c0e71ef6206d31abd33a0`；
+  ARC 未改；未推 GitHub、未建 Release。
+- 实机验证（重启加载 2.0.269 后）：
+  * 冲天起手站火/被踏步：不应再出现 `state=64 action=36`；若地面反应触发，应看到
+    `art fire/stomp immunity: ... action=0x24`。
+  * 流转中/后段被踏步或正面直接命中：应看到 `art full guard contact: move=...`
+    并继续流转，不再因 30 帧窗口结束后的一击被打断。
+  * 冲天空中被龙车击飞仍应正常放行；若仍被打停，保留日志即可，我会直接读取定位。
+
+本版为 2.0.268（终结刺后摇同时接普攻、防御、人车/盾车、垫步、横扫、切书、狩技；
+带日志测试版，未发布）：
+- 用户范围：「先改终结刺后摇能接普攻，防御，人车盾车，垫步，横扫，切书，狩技」，
+  并强调不是只补一个防御入口，而是这些招式都要能从后摇打出来；
+  `乱改会有很多意料之外`，所以本版不动其它动作或全局输入白名单。
+- 终结刺范围仍是日志确认的冲锋/跳跃终结刺：主段 `state=16 action=6 motion=0x570`
+  （2.0.267 已修），后摇 `action=6 motion=0x501` / `state=1 action=56 motion=0x501`。
+- 后摇七类入口核对与补齐：
+  * 普攻、防御、人车/盾车、垫步、横扫：都经同一个后续队列
+    `charge_finish_follow_input` 读取。2.0.267 已把 `INPUT_GUARD` 补进原集合；
+    其余 `MID`（X）、`HIGH`（A）、`SWEEP`（X+A）、`EVADE`（B）、`DASH`（人车）、
+    `SHIELD_RUN`（盾车）本来就在 `follow_attack_input` 内，后摇段收到即立即执行，
+    主段从 F14 缓冲、F44 释放。
+  * 切书：`try_begin_scroll_swap` 对 `charge_finish_recovery` 直接放行，后摇中按
+    ZL+X+A 立即切书；日志 `charge finish swap follow` 后接 `swap start`。
+  * 狩技：新增 `charge_finish_art`，只在终结刺主段 F44 以后或后摇段调用。按 ZL+X/A
+    时若原版没有发出可用的狩技请求，就直接使用当前书已装备的狩技并记录
+    `charge finish art start: phase=%s ...`；若原版已经启动，则原样走原版日志。
+    有切书和弦待处理时优先切书，不会被狩技抢走。
+- 不改：Y 收刀、反向横扫等本次未列动作；不改 `follow_attack_input` 本身；不改其他
+  动作的后续白名单；不改普通防御格挡硬直/松盾规则；2.0.266 的受击诊断日志保留。
+- 测试/构建：ABI(2,0,268)、module id `MHGU.Lance.P13.zrguard268`、启动
+  `riseLance Unbound build 2.0.268 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728 字节，SHA-256
+  `ea07c7d235e48083737b35b0e7b3bcbec4d6546da84f70e5345c09868ea09068`；
+  ARC 未改；未推 GitHub、未建 Release。
+- 实机验证（重启加载 2.0.268 后）：
+  * 后摇按 X/A（普攻）、ZR（防御）、ZR+X+A（当前书的人车/盾车）、B（垫步）、
+    X+A（横扫）：日志应出现 `charge finish recovery follow: input=1/2/5/7/8/11/3`
+    中的对应值，并立刻出招；主段则先看 `charge finish queued`，F44 看
+    `charge finish follow`。
+  * 后摇按 ZL+X+A：`charge finish swap follow` → `swap start`。
+  * 后摇按 ZL+X/A：`charge finish art start: phase=recovery ...`（或原版
+    `native art request` → `art start`）。
+  * 若某一类仍打不出，保留现场日志即可，我会用 adb 直接读取定位，不需要你导出。
+
+本版为 2.0.267（修复终结刺主段/后摇中按 ZR 无法进入精防；带日志测试版，未发布）：
+- 用户反馈：「遇到了一次终结刺后摇中，我等着按精防，发现无法打精防」。
+- 2.0.266 实机日志确认当时为冲锋/跳跃后的终结刺：
+  `state=16 action=86 motion=0x570`，随后受击请求没有进入 JUST/举盾。
+  代码中该终结刺主段（`charge_finish_main`，motion0x570）和后摇段
+  （`charge_finish_recovery`，action6/state1 action56，motion0x501）使用同一个
+  自定义后续输入队列，但队列判定 `follow_attack_input()` **不包含
+  `INPUT_GUARD`**，导致 ZR 输入被静默丢弃，必须等后摇完全结束才能由原版接盾。
+- 2.0.267 修改（ground.inc）：
+  * 新增 `charge_finish_follow_input(input)`，在原有后续攻击输入集合上额外接受
+    `INPUT_GUARD`；只在终结刺主段与后摇段使用。
+  * 主段按原 CHARGE_FINISH 窗口接收 ZR（F14 起预输入，F44 释放），随后走统一的
+    `follow_move(INPUT_GUARD)`：精防书进入 JUST，普通盾书进入普通举盾。
+  * 后摇段收到 ZR 后立即取消并进入同样的防御入口，不再等恢复动画播完。
+  * 不改 `follow_attack_input` 本身，不改变普通防御格挡硬直/松盾/其他动作的
+    输入规则；不改2.0.266的受击诊断日志。
+- 测试/哈希：ABI(2,0,267)、module id `MHGU.Lance.P13.zrguard267`、启动
+  `riseLance Unbound build 2.0.267 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728字节，SHA-256
+  `6407973d03ab57d2c39850183031d29ad94a9a8afefc370d25c0680e0322c426`；
+  ARC未改；未推 GitHub、未建 Release。
+- 验证：重启加载2.0.267，做冲锋/跳跃终结刺后在主段或后摇按 ZR，应看到
+  `charge finish queued: input=5` / `charge finish recovery follow: input=5`，
+  并立即进入精防/举盾；2.0.266的冲天/流转受击抓取仍然保留。
+
+本版为 2.0.266（仅加受击诊断日志；带日志测试版，未发布）：
+- 用户反馈：
+  * 一次发动冲天，刚起手就被地上的火烧停；
+  * 一次流转被火龙转身踏步打停，明显看到轻度后仰。
+- 2.0.265正式版按要求关闭了打印日志，所以平板日志里没有 `[rise-lance]` 的
+  动作/受击轨迹，无法从日志判断这两次到底是哪一条 `group:act` 反应漏拦。
+  当前代码只拦风压/震倒以及 `0x40:0x15/0x16` 的原地轻度后仰/坐地；击飞类
+  `0x40:0x04/0x05/0x06/0x07/0x08/0x19/0x24/0x51/0x8b` 按此前要求放行。
+- 2.0.266 不改任何动作/防御/受击行为，只加诊断：
+  * 冲天/流转期间每次接触（`lance_contact`）记录：
+    `art contact: move=%u action=%u:%u motion=0x%x frame=%.1f physics=%u kind=%u damage=%.1f flags=0x%x`。
+  * 动作轨迹在狩技期间及 `group0x40` 之后继续记录，能看到反应动作以及它之后
+    实际进入的 group/action/motion/frame/physics/landed。
+  * 原有的 `art launch reaction allowed`、`art other group0x40 reaction allowed`、
+    `art wind/tremor immunity`、`art flinch/down immunity` 仍保留。
+- 这一版仅用于现场抓取具体动作号，不能作为最终修复，也未改动任何免疫范围。
+- 测试/哈希：ABI(2,0,266)、module id `MHGU.Lance.P13.zrguard266`、启动
+  `riseLance Unbound build 2.0.266 loaded`；带日志构建，build/test/reloc PASS
+  （jump=15，88写入）；NRO 585,728字节，SHA-256
+  `36926f65409bc561af9e57080b8db2c6198f1ca22dc249894e91b5ada115c74c`；
+  ARC未改；未推 GitHub、未建 Release。
+- 抓取步骤：重启加载2.0.266；再遇到一次“冲天/流转被火或火龙踏步打停”时，
+  不要马上用绝对回避盖掉受击动作，让它自然发生；之后告诉我，我直接通过 adb
+  读取平板日志定位，不需要你导出或发送日志。
+
+2.0.265（当前公开发布版）：
 
 本版为 2.0.265（流转第二段只播放真实突刺，去掉无命中的重复前冲；正式版，关闭打印日志）：
 - 用户反馈 2.0.264：「没打伤害，打空了。第一段结束后，看起来像打出第二段瞬间

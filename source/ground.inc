@@ -62,10 +62,14 @@ enum {
     SWEEP_THIRD_CHARGE = SWEEP_FULL_CHARGE / 3,
     SWEEP_TWO_THIRDS_CHARGE = (SWEEP_FULL_CHARGE * 2) / 3,
        SHIELD_RUN_STAMINA_PER_FRAME = 2,
-    /* Rise's Aerial Dash Attack (lance row 15) is the airborne continuation
-     * of Dash Attack: base MV 11, hit-stop type/level 4.  It uses the same
-     * cutting collision as the other running thrusts (GU HDP row 8). */
-    AERIAL_DASH_POWER = 11, AERIAL_DASH_HIT_STOP = 4,
+    /* 2.0.276: match each aerial hit to its ground counterpart using GU's
+     * native HDP rows (pl_we03_hitdata): row 7 MV 16 is the ground cart's
+     * continuous hit (action 3), row 8 MV 50 is the ground charge finisher
+     * (action 6), and row 9 MV 30 is the native aerial thrust (action 86 /
+     * motion 0x596). */
+    GROUND_CART_MV = 16, GROUND_FINISHER_MV = 50,
+    AERIAL_DASH_MV = GROUND_CART_MV, AERIAL_FINISHER_MV = GROUND_FINISHER_MV,
+    AERIAL_DASH_HIT_STOP = 4,
     ANCHOR_HOLD_EXIT = 20, ANCHOR_STRIKE_START = 64, ANCHOR_STRIKE_END = 78,
     ANCHOR_TURN_SPEED = 65536 / 64, ANCHOR_CHAIN_TURN_SPEED = 65536 / 32,
     SPIRAL_FIRST_LUNGE = 56, LANCE_TRANSITION_BLEND = 10,
@@ -89,12 +93,16 @@ enum {
      * at 30/60/120 fps. */
     SHIELD_CHARGE_TURN_SPEED = 65536 / 448,
     LEAP_TURN_SPEED = 65536 / 96, LEAP_TURN_END = 16,
-    /* 2.0.137: guard dash pre-input F14, hop pre-input F8.  Hop POSE
-     * buffer = follow - F8; the cancel node is the hop's own follow frame.
+    /* 2.0.137: guard dash pre-input F14.  2.0.286: left/right hops open at
+     * F8 (HOP_SIDE_PREINPUT_FRAME); all other hops stay at F12
+     * (the shared POSE buffer is follow - preinput;
+     * the cancel node is the hop's own follow frame).  This covers B hops,
+     * attacks, guard/guard-dash and arts after every hop.
      * LEAP's human cart, guard dash and B hop open at F14, earlier than its
      * normal follow pre-input (F46), so an early input is not dropped and
      * turned into guard.  They still execute at LEAP's own follow frame. */
-    GUARD_DASH_PREINPUT_FRAME = 14, HOP_PREINPUT_FRAME = 8,
+    GUARD_DASH_PREINPUT_FRAME = 14, HOP_PREINPUT_FRAME = 12,
+    HOP_SIDE_PREINPUT_FRAME = 8,
     HOP_CHAIN_CANCEL_EARLY = 4,
     HOP_ATTACK_CANCEL_EARLY = 8,
     /* 2.0.222: do not count the hop's acceleration frames as a slowed step.
@@ -230,7 +238,7 @@ static const struct Motion ground_motions[] = {
     [DASH_L]          = {POSE(DASH_L,         36, 36 - GUARD_DASH_PREINPUT_FRAME, 80)},
     [DASH_R]          = {POSE(DASH_R,         36, 36 - GUARD_DASH_PREINPUT_FRAME, 80)},
     [DASH_B]          = {POSE(DASH_B,         36, 36 - GUARD_DASH_PREINPUT_FRAME, 80)},
-    [LEAP]            = {POSE(LEAP,           60, 14,  0),
+    [LEAP]            = {POSE(LEAP,           56, 14,  0),
                           {{26, 33, 1, 24, 150}, {33, 40, 1, 20, 100}, {40, 48, 1, 20, 100}}},
     [BASH]            = {POSE(BASH,            37, 12,  0), {{10, 29, 14, 15,   0}}},
     /* 2.0.142: shield tackle follow-ups buffer from F8 (buffer=34) instead of
@@ -265,8 +273,8 @@ static const struct Motion ground_motions[] = {
      * normal attacks.  Restore HOP_F 34, HOP_L/R/B 36, HOP_LONG 38; only
      * HOP -> Mid/High Thrust cancel 4 frames earlier (see follow_window). */
     [HOP_F]           = {POSE(HOP_F,           34, 34 - HOP_PREINPUT_FRAME,  0)},
-    [HOP_L]           = {POSE(HOP_L,           36, 36 - HOP_PREINPUT_FRAME,  0)},
-    [HOP_R]           = {POSE(HOP_R,           36, 36 - HOP_PREINPUT_FRAME,  0)},
+    [HOP_L]           = {POSE(HOP_L,           36, 36 - HOP_SIDE_PREINPUT_FRAME,  0)},
+    [HOP_R]           = {POSE(HOP_R,           36, 36 - HOP_SIDE_PREINPUT_FRAME,  0)},
     [HOP_B]           = {POSE(HOP_B,           36, 36 - HOP_PREINPUT_FRAME,  0)},
     [HOP_LONG]        = {POSE(HOP_LONG,        38, 38 - HOP_PREINPUT_FRAME,  0)},
     [ANCHOR]          = {POSE(ANCHOR,           0,  0, 255)},
@@ -317,7 +325,9 @@ static const struct Motion ground_motions[] = {
 #undef POSE
 
 typedef float (__attribute__((pcs("aapcs-vfp"))) *AttackMultiplier)(Word);
+typedef float (__attribute__((pcs("aapcs-vfp"))) *FloatQuery2)(Word, Word);
 static Call native_action, native_group1, native_movement, native_weapon, native_guard, native_guard_angle, native_guard_power, native_contact;
+static Call native_hit_init;
 static Call native_art_active, native_monster_push, native_monster_air_push;
 static Call native_terrain_action, native_floor;
 typedef Word (*LancePlayWeaponSound)(Word, Word, Word, Word, Word, Word, int);
@@ -360,6 +370,20 @@ static uint8_t charge_air_ttl;
 static Word charge_air_hit_actor;
 static uint16_t charge_air_hit_id;
 static bool charge_air_hit_live;
+static float charge_air_rearm_timer;
+static bool charge_air_rearm_live;
+static unsigned charge_air_rearm_logged;
+static unsigned hop_follow_early_logged;
+static unsigned hop_follow_buffer_logged;
+static unsigned hop_follow_execute_logged;
+/* 2.0.280: delayed target-HP probe for the most recent registered hit. */
+static Word hit_probe_target;
+static int hit_probe_hp;
+static uint8_t hit_probe_ttl;
+static uint32_t hit_probe_frames;
+static uint16_t hit_probe_group, hit_probe_action, hit_probe_motion;
+static uint16_t hit_probe_mv, hit_probe_hit_id;
+static unsigned hit_damage_logged;
 static bool charge_thrust_steering;
 static Word charge_chord_actor;
 static uint8_t charge_chord_ttl;
@@ -1412,6 +1436,12 @@ static bool is_hop(enum Move move)
     return move >= HOP_F && move <= HOP_LONG;
 }
 
+static unsigned hop_preinput_frame(enum Move move)
+{
+    return (move == HOP_L || move == HOP_R) ?
+        HOP_SIDE_PREINPUT_FRAME : HOP_PREINPUT_FRAME;
+}
+
 /* 2.0.174: backsteps (HOP_B and the long backstep HOP_LONG) must not be
  * converted into the native down-step jump.  They keep their normal
  * backstep clip; forward and side hops still use the down-step jump. */
@@ -2157,6 +2187,17 @@ static bool begin_lance_art(Word actor, unsigned slot, uint16_t direction)
 {
     if (!arts_ready || slot >= 2) return false;
     unsigned id = equipped_art(slot);
+    /* 2.0.275: Hunter Arts are disabled throughout the human-cart CHARGE
+     * state.  The native art request and the custom ZL paths all converge
+     * here, so one gate covers every entry. */
+    if (ground_active(actor) && ground.move == CHARGE) {
+        forge_log(1, "[rise-lance] art blocked during human cart: slot=%u id=%u state=%u action=%u motion=0x%x",
+            slot, id,
+            (unsigned)FIELD(uint16_t, actor, ACTION_GROUP),
+            (unsigned)FIELD(uint16_t, actor, ACTION_NO),
+            (unsigned)FIELD(uint16_t, actor, MOTION));
+        return false;
+    }
     if (absolute_art(id)) {
         /* 2.0.214: Absolute Evasion/Readiness are common hunter arts and may
          * be used with the lance sheathed.  The native 0x4000 action handles
@@ -2331,12 +2372,70 @@ static Word capture_leap_contact(Word manager, Word work, Word target, const flo
                                  const float *attack_point, const float *body_point,
                                  Word hurtbox, Word attack_shape)
 {
+    Word hit_actor = work == bound_actor + ATTACK_WORK ? bound_actor : 0;
+    int hit_hp_before = 0;
+    Word hit_target_before = 0;
+    if (hit_actor) {
+        unsigned hit_group = FIELD(uint16_t, hit_actor, ACTION_GROUP);
+        unsigned hit_action = FIELD(uint16_t, hit_actor, ACTION_NO);
+        unsigned hit_motion = FIELD(uint16_t, hit_actor, MOTION);
+        if (hit_group == 16 && hit_action == 86 &&
+            (hit_motion == 0x596 || hit_motion == 0x595)) {
+            FIELD(uint16_t, hit_actor, HIT_MV) = AERIAL_FINISHER_MV;
+            FIELD(uint16_t, hit_actor, HIT_ART) = AERIAL_FINISHER_MV;
+        }
+        static unsigned hit_apply_logged;
+        if (hit_apply_logged < 120) {
+            ++hit_apply_logged;
+            hit_hp_before = target ? FIELD(int32_t, target, 0x17b0) : 0;
+            hit_target_before = FIELD(Word, hit_actor, HIT_TARGET);
+            forge_log(1, "[rise-lance] hit apply: group=%u action=%u motion=0x%x mv=%u enable=%u hit_id=%u target=0x%x hp=%d hit_target=0x%x",
+                hit_group, hit_action, hit_motion,
+                (unsigned)FIELD(uint16_t, hit_actor, HIT_MV),
+                (unsigned)FIELD(uint8_t, hit_actor, HIT_ENABLE),
+                (unsigned)FIELD(uint16_t, hit_actor, HIT_ID),
+                (unsigned)target, hit_hp_before, (unsigned)hit_target_before);
+        }
+        if (target) {
+            hit_probe_target = target;
+            hit_probe_hp = FIELD(int32_t, target, 0x17b0);
+            hit_probe_ttl = 90;
+            hit_probe_frames = 0;
+            hit_probe_group = (uint16_t)hit_group;
+            hit_probe_action = (uint16_t)hit_action;
+            hit_probe_motion = (uint16_t)hit_motion;
+            hit_probe_mv = FIELD(uint16_t, hit_actor, HIT_MV);
+            hit_probe_hit_id = FIELD(uint16_t, hit_actor, HIT_ID);
+        }
+    }
     Word actor = ground.actor;
     bool first = actor && ground.move == LEAP && ground.hit_index == 1 &&
         ground.hit_live && !leap_contact.target && work == actor + ATTACK_WORK &&
         FIELD(uint16_t, actor, HIT_ID) == ground.hit_id;
     Word sharpness = first ? native_lance_sharpness(actor) : 0;
     Word result = native_enemy_hit(manager, work, target, contact, attack_point, body_point, hurtbox, attack_shape);
+    if (hit_actor && target) {
+        /* 2.0.278: hit apply is only a collision attempt.  The target HP
+         * delta proves whether the native handler actually applied damage
+         * and lets us compare aerial hits with ground hits in the same run. */
+        static unsigned hit_result_logged;
+        if (hit_result_logged < 120) {
+            ++hit_result_logged;
+            int hp_after = FIELD(int32_t, target, 0x17b0);
+            forge_log(1, "[rise-lance] hit result: group=%u action=%u motion=0x%x mv=%u art=%u kind=%u enable=%u hit_id=%u target=0x%x result=%u hp_before=%d hp_after=%d delta=%d hit_target_after=0x%x",
+                (unsigned)FIELD(uint16_t, hit_actor, ACTION_GROUP),
+                (unsigned)FIELD(uint16_t, hit_actor, ACTION_NO),
+                (unsigned)FIELD(uint16_t, hit_actor, MOTION),
+                (unsigned)FIELD(uint16_t, hit_actor, HIT_MV),
+                (unsigned)FIELD(uint16_t, hit_actor, HIT_ART),
+                (unsigned)FIELD(uint8_t, work, 0x6d),
+                (unsigned)FIELD(uint8_t, hit_actor, HIT_ENABLE),
+                (unsigned)FIELD(uint16_t, hit_actor, HIT_ID),
+                (unsigned)target, (unsigned)result,
+                hit_hp_before, hp_after, hp_after - hit_hp_before,
+                (unsigned)FIELD(Word, hit_actor, HIT_TARGET));
+        }
+    }
     if (!first || ground.actor != actor || ground.move != LEAP || !hurtbox || !attack_shape ||
         FIELD(Word, actor, HIT_TARGET) != target || FIELD(Word, work, 172) != hurtbox ||
         !leap_target_alive(actor, target)) return result;
@@ -2356,6 +2455,70 @@ static Word capture_leap_contact(Word manager, Word work, Word target, const flo
         for (unsigned i = 0; i < 4; ++i)
             leap_contact.points[p][i] = points[p][i];
     leap_contact.target = target;
+    return result;
+}
+
+/* 2.0.280: 0x170968 registers the hit; the target's HP changes a few frames
+ * later.  Poll once per game update so the log shows actual landed damage
+ * even when no further hit application follows (for example the finisher). */
+static void hit_damage_probe_update(void)
+{
+    if (!hit_probe_target || !hit_probe_ttl) return;
+    ++hit_probe_frames;
+    int hp = FIELD(int32_t, hit_probe_target, 0x17b0);
+    if (hp != hit_probe_hp) {
+        if (hit_damage_logged < 120) {
+            ++hit_damage_logged;
+            forge_log(1, "[rise-lance] hit damage: group=%u action=%u motion=0x%x mv=%u hit_id=%u target=0x%x hp_before=%d hp_after=%d delta=%d frames=%u",
+                (unsigned)hit_probe_group, (unsigned)hit_probe_action,
+                (unsigned)hit_probe_motion, (unsigned)hit_probe_mv,
+                (unsigned)hit_probe_hit_id, (unsigned)hit_probe_target,
+                hit_probe_hp, hp, hp - hit_probe_hp, (unsigned)hit_probe_frames);
+        }
+        hit_probe_hp = hp;
+    }
+    if (--hit_probe_ttl == 0) {
+        hit_probe_target = 0;
+        hit_probe_hp = 0;
+        hit_probe_frames = 0;
+    }
+}
+
+/* 2.0.277: the native aerial-thrust action initializes HDP row 9 (MV 30)
+ * through 0x2b7240 after our per-frame steering.  Intercept that init so the
+ * finisher's actual hit data carries the ground finisher's MV 50. */
+static Word lance_hit_init(Word actor, Word mode, Word row, Word extra)
+{
+    Word result = native_hit_init(actor, mode, row, extra);
+    if (preview_actor(actor) &&
+        FIELD(uint16_t, actor, ACTION_GROUP) == 16 &&
+        FIELD(uint16_t, actor, ACTION_NO) == 3 && row == 7 && extra == 5) {
+        static unsigned ground_rearm_logged;
+        if (ground_rearm_logged < 12) {
+            ++ground_rearm_logged;
+            forge_log(1, "[rise-lance] ground cart hit reset: row=%u extra=%u motion=0x%x frame=%.1f",
+                (unsigned)row, (unsigned)extra,
+                (unsigned)FIELD(uint16_t, actor, MOTION),
+                FIELD(float, actor, MOTION_FRAME));
+        }
+    }
+    if (preview_actor(actor) &&
+        FIELD(uint16_t, actor, ACTION_GROUP) == 16 &&
+        FIELD(uint16_t, actor, ACTION_NO) == 86 &&
+        (FIELD(uint16_t, actor, MOTION) == 0x596 ||
+         FIELD(uint16_t, actor, MOTION) == 0x595)) {
+        FIELD(uint16_t, actor, HIT_MV) = AERIAL_FINISHER_MV;
+        FIELD(uint16_t, actor, HIT_ART) = AERIAL_FINISHER_MV;
+        static unsigned hit_init_logged;
+        if (hit_init_logged < 8) {
+            ++hit_init_logged;
+            forge_log(1, "[rise-lance] aerial finisher hit init: row=%u motion=0x%x mv=%u art=%u target_mv=%u",
+                (unsigned)row, (unsigned)FIELD(uint16_t, actor, MOTION),
+                (unsigned)FIELD(uint16_t, actor, HIT_MV),
+                (unsigned)FIELD(uint16_t, actor, HIT_ART),
+                (unsigned)AERIAL_FINISHER_MV);
+        }
+    }
     return result;
 }
 
@@ -2936,24 +3099,27 @@ static bool follow_window(enum Move move, enum Input input, float frame, bool bu
     unsigned start = motion->follow, prior = motion->buffer;
     /* 2.0.143: HOP_F's ordinary follow-ups use F34 (see POSE above), while
      * its ZR+X guard-dash follow stays at the 2.0.141 F38 the user liked.
-     * Pre-input remains F8. */
+     * Pre-input uses this hop's configured opening frame. */
     if (move == HOP_F && input == INPUT_STEP) {
         start = 38;
-        prior = 38 - HOP_PREINPUT_FRAME;
+        prior = 38 - hop_preinput_frame(move);
     }
     /* 2.0.143/2.0.197: normal attacks after a hop are separately earlier
      * than that hop's other follow-ups.  Start at 4 frames, then 2.0.197 asks
      * for another 4 (total HOP_ATTACK_CANCEL_EARLY=8).  Pre-input still opens
-     * at F8 because prior is recomputed from the new start. */
+     * at the hop's configured opening frame because prior is recomputed. */
     if (is_hop(move) && (input == INPUT_MID || input == INPUT_HIGH)) {
         if (start > (unsigned)HOP_ATTACK_CANCEL_EARLY)
             start -= (unsigned)HOP_ATTACK_CANCEL_EARLY;
-        prior = start - HOP_PREINPUT_FRAME;
+        prior = start - hop_preinput_frame(move);
     }
     /* 2.0.196: hop -> hop specifically cancels four frames earlier.  Keep the
      * pre-input opening at its old frame by reducing prior by the same amount
      * (e.g. HOP_F execution F34->F30 while pre-input still opens at F8). */
-    if (is_hop(move) && input == INPUT_EVADE) {
+    /* 2.0.275: backsteps (HOP_B/HOP_LONG) keep their normal cancel frame
+     * (F36/F38) and pre-input; only forward/side hop-to-hop keeps the
+     * 4-frame early cancel. */
+    if (is_hop(move) && !is_backstep_hop(move) && input == INPUT_EVADE) {
         if (start > (unsigned)HOP_CHAIN_CANCEL_EARLY) {
             start -= (unsigned)HOP_CHAIN_CANCEL_EARLY;
             prior = prior > (unsigned)HOP_CHAIN_CANCEL_EARLY ?
@@ -4347,15 +4513,17 @@ static void update_ground(Word actor)
         // FSM 4181 -> 4185 or 4190. Early and late pulls have distinct end poses.
         bool early = frame >= 80.f && frame <= 86.f;
         bool late = frame >= 100.f && frame <= 124.f;
-        if ((early || late) && !menu && stick(actor)) {
+        /* 2.0.272: holding ZL after the art command must not block the
+         * follow-up direction.  menu_owns_input() also treats raw PAD_ZL as
+         * menu ownership, so only a genuinely open menu stops this branch. */
+        if ((early || late) && !forge_graphics_isMenuOpen() && stick(actor)) {
             uint16_t to = input_direction(actor);
             enum Move dir = dash_direction(actor, to);
-            if (early && dir == DASH_F) {
-                /* 2.0.265: skip the no-hit first surge of the second clip
-                 * here too; start directly at its real second-thrust lunge. */
-                if (begin_move_at(actor, SPIRAL_SECOND, 1, 12, 28.f)) face(actor, to);
-                else finish_move(actor, 1, 0);
-            } else {
+            /* 2.0.271: do not accept a forward follow-up in the early window.
+             * Keep holding forward and it will be accepted in the late window
+             * below, so no stick release is needed and the first thrust keeps
+             * its recovery.  Early left/right/back pulls stay unchanged. */
+            if (!(early && dir == DASH_F)) {
                 enum Move pull = late ? (dir == DASH_B ? PULL_LATE_BACK : PULL_LATE) :
                     dir == DASH_B ? PULL_BACK : dir == DASH_L ? PULL_LEFT : PULL_RIGHT;
                 advance_move(actor, pull, 1);
@@ -4363,8 +4531,8 @@ static void update_ground(Word actor)
                 ground.turn_target = FIELD(uint16_t, actor, HEADING);
                 // MOT 175 starts facing backwards, 177 rotates in the opposite reference frame.
                 if (pull == PULL_BACK) face(actor, to);
+                return;
             }
-            return;
         }
     }
     if (move >= PULL_LEFT && move <= PULL_LATE_BACK) {
@@ -4813,7 +4981,7 @@ static void update_ground(Word actor)
     /* 2.0.137 (log 75): guard dash (ZR+X) could be queued and used to cancel
      * LEAP, while B hop had to wait for the normal F46 pre-input and was
      * dropped when pressed earlier.  Buffer both from the same F14 node as
-     * the human-cart chord; execution stays at LEAP's own follow F60. */
+     * the human-cart chord; execution stays at LEAP's own follow F56. */
     bool leap_early = move == LEAP &&
         (input == INPUT_STEP || input == INPUT_EVADE);
     if (hop_charge) {
@@ -4875,7 +5043,22 @@ static void update_ground(Word actor)
         if (move == TACKLE)
             forge_log(1, "[rise-lance] tackle follow buffered: input=%u frame=%.1f",
                 (unsigned)input, frame);
+        if (is_hop(move) && input == INPUT_EVADE &&
+            hop_follow_buffer_logged < 24) {
+            ++hop_follow_buffer_logged;
+            forge_log(1, "[rise-lance] hop follow buffered: move=%u frame=%.1f input=%u open=%u follow=%u",
+                (unsigned)move, frame, (unsigned)input,
+                (unsigned)motion->follow - (unsigned)motion->buffer,
+                (unsigned)motion->follow);
+        }
         remember_input(actor, input);
+    } else if (is_hop(move) && input == INPUT_EVADE &&
+               hop_follow_early_logged < 24) {
+        ++hop_follow_early_logged;
+        forge_log(1, "[rise-lance] hop follow ignored (early): move=%u frame=%.1f input=%u open=%u follow=%u",
+            (unsigned)move, frame, (unsigned)input,
+            (unsigned)motion->follow - (unsigned)motion->buffer,
+            (unsigned)motion->follow);
     }
     /* 2.0.174: keep the same stick capture for a hop -> normal attack
      * follow-up as for a normal thrust -> thrust chain.  2.0.176: both hop
@@ -4893,6 +5076,12 @@ static void update_ground(Word actor)
             forge_log(1, "[rise-lance] tackle follow: input=%u frame=%.1f",
                 (unsigned)follow, frame);
         if (follow_move(actor, follow)) {
+            if (is_hop(move) && follow == INPUT_EVADE &&
+                hop_follow_execute_logged < 24) {
+                ++hop_follow_execute_logged;
+                forge_log(1, "[rise-lance] hop follow execute: move=%u input=%u frame=%.1f next=%u",
+                    (unsigned)move, (unsigned)follow, frame, (unsigned)ground.move);
+            }
             if ((move >= DASH_F && move <= DASH_B) && follow == INPUT_EVADE)
                 forge_log(1, "[rise-lance] guard dash hop follow: move=%u frame=%.1f",
                     (unsigned)move, frame);
@@ -5064,26 +5253,45 @@ static bool guard_dash_active(Word actor)
 static void charge_air_hit_close(Word actor)
 {
     if (charge_air_hit_live && charge_air_hit_actor == actor) {
-        forge_log(1, "[rise-lance] charge jump aerial dash hit end: action=%u motion=0x%x frame=%.1f landed=%u",
+        forge_log(1, "[rise-lance] charge jump aerial dash hit end: action=%u motion=0x%x frame=%.1f landed=%u hit_id=%u target=0x%x enable=%u",
             (unsigned)FIELD(uint16_t, actor, ACTION_NO),
             (unsigned)FIELD(uint16_t, actor, MOTION),
-            FIELD(float, actor, MOTION_FRAME), landed(actor) ? 1u : 0u);
+            FIELD(float, actor, MOTION_FRAME), landed(actor) ? 1u : 0u,
+            (unsigned)FIELD(uint16_t, actor, HIT_ID),
+            (unsigned)FIELD(Word, actor, HIT_TARGET),
+            (unsigned)FIELD(uint8_t, actor, HIT_ENABLE));
         if (FIELD(uint16_t, actor, HIT_ID) == charge_air_hit_id)
             FIELD(uint8_t, actor, HIT_ENABLE) = 0;
     }
     charge_air_hit_live = false;
     charge_air_hit_actor = 0;
     charge_air_hit_id = 0;
+    charge_air_rearm_timer = 0.f;
+    charge_air_rearm_live = false;
+}
+
+/* 2.0.279: the native ground cart renews its row-7 hit from a timer in
+ * action 3 (actor+0x2528): subtract PLAYER_MOTION_RATE(0.6)*dt and, when it
+ * reaches zero, call 0x2b7240(row 7, r3=5) again and reload the timer from
+ * the weapon query at 0x282870(actor, 0).  Reusing the native hit id without
+ * this renewal leaves HIT_TARGET set, so a long airborne pass only lands one
+ * hit.  Mirror the same cadence while action 62 is in motion 0x598. */
+static float charge_air_rearm_value(Word actor)
+{
+    FloatQuery2 query = (FloatQuery2)(uintptr_t)(base + 0x282870);
+    float value = query(actor, 0);
+    if (!(value > 0.f)) value = 0.18f;
+    return value;
 }
 
 static void charge_air_hit_begin(Word actor)
 {
-    /* Rise lance row 15 (Aerial Dash Attack): MV 11, hit-stop 4, the same
-     * cutting collision used by the running thrusts (GU HDP row 8).  Store
-     * the table value 11 and apply the mod's common ceil(MV * 4/5) once. */
-    call(0x2b7240, actor, 0, 8, 0);
-    unsigned power = (4 * AERIAL_DASH_POWER + 4) / 5;
-    if (!FIELD(uint16_t, actor, HIT_ART)) FIELD(uint16_t, actor, HIT_ART) = power;
+    /* 2.0.277: use the same HDP row and attack flags as GU's native ground
+     * cart (action 3 calls 0x2b7240(row 7, r3=5)).  Row 8 / flags 0 was the
+     * finisher's setup and did not produce a continuous active hit here. */
+    call(0x2b7240, actor, 0, 7, 5);
+    unsigned power = AERIAL_DASH_MV;
+    FIELD(uint16_t, actor, HIT_ART) = power;
     FIELD(uint16_t, actor, HIT_MV) = power;
     FIELD(uint8_t, actor, HIT_STOP) = AERIAL_DASH_HIT_STOP;
     FIELD(float, actor, HIT_DELAY) = 0.f;
@@ -5092,6 +5300,13 @@ static void charge_air_hit_begin(Word actor)
     charge_air_hit_actor = actor;
     charge_air_hit_id = FIELD(uint16_t, actor, HIT_ID);
     charge_air_hit_live = true;
+    charge_air_rearm_timer = charge_air_rearm_value(actor);
+    charge_air_rearm_live = true;
+    if (charge_air_rearm_logged < 8) {
+        ++charge_air_rearm_logged;
+        forge_log(1, "[rise-lance] charge jump aerial dash rearm start: timer=%.3f rate=0.600 hit_id=%u",
+            (double)charge_air_rearm_timer, (unsigned)charge_air_hit_id);
+    }
     forge_log(1, "[rise-lance] charge jump aerial dash hit start: action=%u motion=0x%x frame=%.1f power=%u hit_id=%u",
         (unsigned)FIELD(uint16_t, actor, ACTION_NO),
         (unsigned)FIELD(uint16_t, actor, MOTION),
@@ -5103,7 +5318,22 @@ static void charge_air_hit_refresh(Word actor)
     /* The native air action continues to advance its own attack work.  Keep
      * the continuous rank-4 hit enabled for as long as 0x598 is airborne;
      * 0x596 starts the stock aerial thrust and closes this hit first. */
-    FIELD(uint16_t, actor, HIT_MV) = (4 * AERIAL_DASH_POWER + 4) / 5;
+    if (charge_air_rearm_live) {
+        float dt = FIELD(float, actor, 0x1c);
+        charge_air_rearm_timer -= 0.6f * dt;
+        if (charge_air_rearm_timer <= 0.f) {
+            call(0x2b7240, actor, 0, 7, 5);
+            charge_air_rearm_timer = charge_air_rearm_value(actor);
+            charge_air_hit_id = FIELD(uint16_t, actor, HIT_ID);
+            if (charge_air_rearm_logged < 16) {
+                ++charge_air_rearm_logged;
+                forge_log(1, "[rise-lance] charge jump aerial dash rearm: frame=%.1f timer=%.3f rate=0.600 hit_id=%u",
+                    FIELD(float, actor, MOTION_FRAME), (double)charge_air_rearm_timer,
+                    (unsigned)charge_air_hit_id);
+            }
+        }
+    }
+    FIELD(uint16_t, actor, HIT_MV) = AERIAL_DASH_MV;
     FIELD(uint8_t, actor, HIT_STOP) = AERIAL_DASH_HIT_STOP;
     FIELD(float, actor, HIT_DELAY) = 0.f;
     FIELD(float, actor, HIT_TIME) = 120.f;
@@ -5119,6 +5349,24 @@ static void steer_charge_jump(Word actor)
          FIELD(uint16_t, actor, MOTION) == 0x595);
     if (chain) {
         unsigned motion = FIELD(uint16_t, actor, MOTION);
+        if (motion == 0x596 || motion == 0x595) {
+            static bool aerial_finisher_mv_logged;
+            /* 2.0.276/277: native 0x596 carries HDP row 9 (MV 30).  The
+             * aerial finisher must deal the same damage as the ground
+             * finisher (0x570 / HDP row 8, MV 50).  Re-apply the target every
+             * frame after the native action has initialized its own hit data,
+             * and also after the native hit-init hook below. */
+            FIELD(uint16_t, actor, HIT_MV) = AERIAL_FINISHER_MV;
+            FIELD(uint16_t, actor, HIT_ART) = AERIAL_FINISHER_MV;
+            if (!aerial_finisher_mv_logged) {
+                aerial_finisher_mv_logged = true;
+                forge_log(1, "[rise-lance] aerial finisher MV override: action=86 motion=0x%x mv=%u art=%u ground_finisher=%u",
+                    (unsigned)motion,
+                    (unsigned)FIELD(uint16_t, actor, HIT_MV),
+                    (unsigned)FIELD(uint16_t, actor, HIT_ART),
+                    (unsigned)GROUND_FINISHER_MV);
+            }
+        }
         Word frame_bits = FIELD(Word, actor, MOTION_FRAME);
         if (!charge_jump_chain) {
             charge_jump_chain = true;
@@ -5326,6 +5574,8 @@ static void steer_charge_thrust(Word actor)
     }
 }
 
+static bool is_windproof_tremorproof_art(enum Move move);
+
 /* Low-noise action trace for the charge/guard investigation.  It prints only
  * when (state, action, motion) changes while gravity/guard (32) or weapon
  * (16) states are involved, so each real transition is visible exactly once. */
@@ -5337,8 +5587,12 @@ static void trace_lance_state(Word actor)
     unsigned motion = FIELD(uint16_t, actor, MOTION);
     if (actor == trace_actor && group == trace_group &&
         action == trace_action && motion == trace_motion) return;
-    bool interesting = group == 16 || group == 32 ||
-        trace_group == 16 || trace_group == 32;
+    /* 2.0.266 diagnostics: while an art is active (or immediately after a
+     * reaction from it), keep tracing group 0x40 and the following transition
+     * so a fire/tail-step interruption shows the exact reaction and outcome. */
+    bool interesting = group == 16 || group == 32 || trace_group == 0x40 ||
+        trace_group == 16 || trace_group == 32 ||
+        (ground_active(actor) && is_windproof_tremorproof_art(ground.move));
     trace_actor = actor;
     trace_group = group;
     trace_action = action;
@@ -5391,6 +5645,45 @@ static bool follow_attack_input(enum Input input)
     default:
         return false;
     }
+}
+
+/* 2.0.267: the native charge finisher (16:6 / motion0x570) and its recovery
+ * (action6 or state1 action56 / motion0x501) use this custom input queue.
+ * A ZR press there must still enter the active book's guard (JUST for the
+ * precise-guard book); INPUT_GUARD was missing from follow_attack_input, so
+ * the press was silently dropped until the recovery had fully ended. */
+static bool charge_finish_follow_input(enum Input input)
+{
+    return follow_attack_input(input) || input == INPUT_GUARD;
+}
+
+/* 2.0.268: the recovery of the charge finisher also needs to accept Hunter
+ * Arts.  Other recovery inputs go through charge_finish_follow_input above,
+ * and scroll swap is already handled by try_begin_scroll_swap.  Native art
+ * requests may not be emitted during the finisher recovery, so start the
+ * currently equipped art directly from a held ZL chord once the follow window
+ * is open.  A pending scroll-swap chord keeps priority.  This path is only
+ * called from charge_finish_main / charge_finish_recovery. */
+static bool charge_finish_art(Word actor, bool recovery)
+{
+    if (menu_owns_input() || book_switch_pending) return false;
+    if (!(FIELD(uint16_t, actor, BUTTONS_HELD) & HUNTER_ZL)) return false;
+    unsigned slot = pressed_art(actor);
+    if (slot >= 2) return false;
+    unsigned id = equipped_art(slot);
+    unsigned state = FIELD(uint16_t, actor, ACTION_GROUP);
+    unsigned action = FIELD(uint16_t, actor, ACTION_NO);
+    unsigned motion = FIELD(uint16_t, actor, MOTION);
+    float frame = FIELD(float, actor, MOTION_FRAME);
+    if (!begin_lance_art(actor, slot, input_direction(actor))) {
+        forge_log(1, "[rise-lance] charge finish art not started: phase=%s state=%u action=%u motion=0x%x frame=%.1f slot=%u id=%u",
+            recovery ? "recovery" : "main", state, action, motion, frame,
+            slot, id);
+        return false;
+    }
+    forge_log(1, "[rise-lance] charge finish art start: phase=%s state=%u action=%u motion=0x%x frame=%.1f slot=%u id=%u",
+        recovery ? "recovery" : "main", state, action, motion, frame, slot, id);
+    return true;
 }
 
 static bool charge_finish_main(Word actor)
@@ -5882,12 +6175,20 @@ static Word lance_action(Word actor, Word group, Word action, Word param)
     static unsigned guard_reaction_probe_count;
     if (preview_actor(actor) && group == 0x40u && guard_reaction_probe_count < 80) {
         ++guard_reaction_probe_count;
-        forge_log(1, "[rise-lance] guard reaction probe: req_action=0x%x param=0x%x state=%u action=%u motion=0x%x flags=0x%x",
+        forge_log(1, "[rise-lance] guard reaction probe: req_action=0x%x param=0x%x state=%u action=%u motion=0x%x flags=0x%x n3217=0x%x src20=0x%x src24=0x%x src28=0x%x src2c=0x%x src30=0x%x src34=0x%x src38=0x%x",
             (unsigned)action, (unsigned)param,
             (unsigned)FIELD(uint16_t, actor, ACTION_GROUP),
             (unsigned)FIELD(uint16_t, actor, ACTION_NO),
             (unsigned)FIELD(uint16_t, actor, MOTION),
-            (unsigned)FIELD(Word, actor, ACTION_FLAGS));
+            (unsigned)FIELD(Word, actor, ACTION_FLAGS),
+            (unsigned)FIELD(uint8_t, actor, 0x3217),
+            (unsigned)FIELD(Word, actor, 0x3220),
+            (unsigned)FIELD(Word, actor, 0x3224),
+            (unsigned)FIELD(Word, actor, 0x3228),
+            (unsigned)FIELD(Word, actor, 0x322c),
+            (unsigned)FIELD(Word, actor, 0x3230),
+            (unsigned)FIELD(Word, actor, 0x3234),
+            (unsigned)FIELD(Word, actor, 0x3238));
     }
     if (preview_actor(actor) && group == 16 && action == 38)
         arm_cliff_jump_guard(actor, "native action38 request");
@@ -5925,6 +6226,24 @@ static Word lance_action(Word actor, Word group, Word action, Word param)
                 (unsigned)ground.move, (unsigned)group, (unsigned)action, physics);
             return 0;
         }
+        /* 2.0.274: fire is identified by its attack-source signature, not by
+         * the reaction action.  The ground fire that hit the human cart and
+         * the fire that stopped Spiral both carry n3214=0x50, n3216=0x01;
+         * the tail swipe that must still launch carries n3214=0x10,
+         * n3216=0x1f.  Keep this exact to avoid swallowing real launches. */
+        if (group == 0x40u &&
+            FIELD(uint16_t, actor, 0x3214) == 0x50u &&
+            FIELD(uint8_t, actor, 0x3216) == 0x1u) {
+            forge_log(1, "[rise-lance] art fire-source immunity: move=%u blocked group=0x%x action=0x%x n3214=0x%x n3216=0x%x",
+                (unsigned)ground.move, (unsigned)group, (unsigned)action,
+                (unsigned)FIELD(uint16_t, actor, 0x3214),
+                (unsigned)FIELD(uint8_t, actor, 0x3216));
+            return 0;
+        }
+        /* 2.0.271: group 0x40 act 0x21/0x24 is a generic ground launch
+         * reaction.  A monster tail swipe uses the same action as the fire /
+         * stomp cases, so this hook must not suppress it by action number.
+         * Leave all launch reactions native. */
         if (is_launch_reaction(group, action)) {
             forge_log(1, "[rise-lance] art launch reaction allowed: move=%u action=0x%x physics=%u",
                 (unsigned)ground.move, (unsigned)action,
@@ -6475,6 +6794,20 @@ static Word lance_action(Word actor, Word group, Word action, Word param)
         native_request_group == 16 && native_request_action == 23 &&
         (FIELD(uint16_t, actor, MOTION) == 0x575 ||
          FIELD(uint16_t, actor, MOTION) == 0x576);
+    /* 2.0.282: the native action hook can run before the draw-attack queue
+     * sees a B press during 16:11 / motion 0x569 (pilot log: req 1/14 at
+     * frame 37 and req 1/13 at frame 43).  Those requests used to fall into
+     * the free-hop branch below, facing the stick and turning a draw-attack
+     * side hop into a free-state forward hop.  Keep the draw attack's facing
+     * and relative direction exactly like the normal draw-attack follow. */
+    unsigned native_current_motion = FIELD(uint16_t, actor, MOTION);
+    bool native_draw_attack_recovery =
+        preview_actor(actor) && landed(actor) &&
+        native_request_group == 16 && native_request_action == 11 &&
+        (native_current_motion == 0x582 ||
+         native_current_motion == 0x569 ||
+         native_current_motion == 0x501 ||
+         native_current_motion == 0x60c);
     bool native_evade_landing =
         landing_thrust_recovery && group == 1 &&
         ((pressed | held) & HUNTER_B) &&
@@ -6536,6 +6869,15 @@ static Word lance_action(Word actor, Word group, Word action, Word param)
             move = hop_direction(actor, directed, target, true);
             if (move == HOP_F) face(actor, target);
             forge_log(1, "[rise-lance] native bash recovery hop: stick=%u heading=%u move=%u",
+                (unsigned)target, (unsigned)facing, (unsigned)move);
+        } else if (native_draw_attack_recovery) {
+            /* 2.0.282: B pressed after the draw attack's own queue had
+             * already moved into motion 0x569 can reach the action hook
+             * directly.  Use the same combo-relative hop as follow_move:
+             * forward faces the stick, left/right/back keep draw facing. */
+            move = hop_direction(actor, directed, target, true);
+            if (move == HOP_F) face(actor, target);
+            forge_log(1, "[rise-lance] draw attack recovery hop: stick=%u heading=%u move=%u",
                 (unsigned)target, (unsigned)facing, (unsigned)move);
         } else if (climb_recovery_hop || native_evade_recovery ||
             native_evade_climb_buffer) {
@@ -7532,7 +7874,7 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
              * shield-charge book, so this always starts the current book's
              * move.  It still waits for the shortened follow-up window. */
             if (frame >= (float)CHARGE_FINISH_INPUT_FRAME &&
-                follow_attack_input(input)) {
+                charge_finish_follow_input(input)) {
                 if (queued != input)
                     forge_log(1, "[rise-lance] charge finish queued: input=%u frame=%.1f",
                         (unsigned)input, frame);
@@ -7550,6 +7892,8 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
             remember_input(actor, next);
             if (follow_move(actor, next)) return 0;
         }
+        if (frame >= (float)CHARGE_FINISH_FOLLOW_FRAME &&
+            charge_finish_art(actor, false)) return 0;
     } else if (finish_recovery) {
         /* The finisher's second motion (action 6 / 0x501, then state 1 /
          * action 56 / 0x501) is its recovery.  Its cancel point has already
@@ -7567,7 +7911,7 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
             /* The recovery already passed its cancel point, so a valid
              * follow-up (including the custom human cart continuation)
              * cancels it immediately. */
-            if (follow_attack_input(input)) {
+            if (charge_finish_follow_input(input)) {
                 forge_log(1, "[rise-lance] charge finish recovery follow: input=%u frame=%.1f",
                     (unsigned)input, FIELD(float, actor, MOTION_FRAME));
                 ground.count = 0;
@@ -7575,6 +7919,7 @@ static Word lance_weapon(Word actor, Word b, Word c, Word d)
                 if (follow_move(actor, input)) return 0;
             }
         }
+        if (charge_finish_art(actor, true)) return 0;
     } else if (actor == finishing_actor || actor == finisher_watch_actor) {
         finishing_actor = 0;
         queued = WAIT;
@@ -8173,6 +8518,44 @@ static Word lance_guard_contact_without_stamina(Word actor, Word kind, Word hit,
 
 static Word lance_contact(Word actor, Word kind, Word hit, Word damage)
 {
+    if (preview_actor(actor)) {
+        unsigned group = FIELD(uint16_t, actor, ACTION_GROUP);
+        unsigned action = FIELD(uint16_t, actor, ACTION_NO);
+        unsigned motion = FIELD(uint16_t, actor, MOTION);
+        uint16_t mv = FIELD(uint16_t, actor, HIT_MV);
+        if (group == 16 && action == 3 && motion == 0x566) {
+            static bool cart_mv_logged;
+            if (!cart_mv_logged) {
+                cart_mv_logged = true;
+                forge_log(1, "[rise-lance] ground cart contact MV: %u", (unsigned)mv);
+            }
+        } else if (group == 16 && action == 6 && motion == 0x570) {
+            static bool finisher_mv_logged;
+            if (!finisher_mv_logged) {
+                finisher_mv_logged = true;
+                forge_log(1, "[rise-lance] ground finisher contact MV: %u", (unsigned)mv);
+            }
+        } else if (group == 16 && action == 86 && motion == 0x596) {
+            static bool aerial_finisher_mv_contact_logged;
+            if (!aerial_finisher_mv_contact_logged) {
+                aerial_finisher_mv_contact_logged = true;
+                forge_log(1, "[rise-lance] aerial finisher contact MV: %u target=%u",
+                    (unsigned)mv, (unsigned)AERIAL_FINISHER_MV);
+            }
+        }
+    }
+    if (preview_actor(actor) && ground_active(actor) &&
+        is_windproof_tremorproof_art(ground.move)) {
+        forge_log(1, "[rise-lance] art contact: move=%u action=%u:%u motion=0x%x frame=%.1f physics=%u kind=%u damage=%.1f flags=0x%x",
+            (unsigned)ground.move,
+            (unsigned)FIELD(uint16_t, actor, ACTION_GROUP),
+            (unsigned)FIELD(uint16_t, actor, ACTION_NO),
+            (unsigned)FIELD(uint16_t, actor, MOTION),
+            (double)FIELD(float, actor, MOTION_FRAME),
+            (unsigned)FIELD(uint8_t, actor, PHYSICS_MODE),
+            (unsigned)kind, (double)damage,
+            (unsigned)FIELD(Word, actor, ACTION_FLAGS));
+    }
     if (!ground_active(actor) || !landed(actor) || !in_carrier(actor) || kind > 2) {
         if (actor && landed(actor) &&
             (FIELD(Word, actor, ACTION_FLAGS) & GUARD_FLAG))
@@ -8467,6 +8850,9 @@ static bool install_ground(void)
     if ((first == 0xe92d41f0 && second == 0xe24dd010) || (first == 0xe51ff004 && second))
         forge_hook_create((void *)(uintptr_t)enemy_hit, (void *)capture_leap_contact, (void **)&native_enemy_hit);
     if (!native_enemy_hit) forge_log(3, "[rise-lance] could not attach Leaping Thrust contact");
+    forge_hook_create((void *)(uintptr_t)(base + 0x2b7240), (void *)lance_hit_init,
+                      (void **)&native_hit_init);
+    if (!native_hit_init) forge_log(3, "[rise-lance] could not attach native hit init");
     /* sHitPush resolves these player/monster pairs in separate passes.
      * The attack, terrain and player/player collision queries are independent. */
     const struct { Word offset; Call replacement; Call *original; } push_hooks[] = {
